@@ -11,12 +11,20 @@ const numeric = z.object({
 }).refine(({ value, min, max }) => (min === null || min <= value) && (max === null || value <= max));
 
 const polygon = z.array(z.int()).refine(points => points.length % 2 === 0 && canClosePolygon(points));
+const paint = z.object({ enabled: z.boolean(), color: z.string().regex(/^#[0-9a-f]{6}$/i).optional() });
 const objectSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   variable: z.string(),
   sourceContourId: z.int().nonnegative().optional(),
   geometry: z.object({ type: z.literal('polygon'), points: polygon }),
+  style: z.object({
+    areaFill: paint.optional(),
+    areaStroke: paint.optional(),
+    textFill: paint.optional(),
+    textStroke: paint.optional(),
+    areaOpacity: z.number().min(0).max(1).optional(),
+  }).optional(),
   control: z.union([
     numeric,
     z.object({ type: z.literal('toggle'), value: z.boolean() }),
@@ -33,7 +41,7 @@ const layer = z.object({
 });
 
 export const projectSchema = z.object({
-  version: z.literal(5),
+  version: z.literal(6),
   id: z.string().min(1),
   updatedAt: z.int().nonnegative(),
   name: z.string().min(1),
@@ -57,8 +65,9 @@ export function readProjectMetadata(value: unknown): ProjectMetadata {
     case 2:
     case 3:
     case 4:
-    case 5: {
-      const result = projectSchema.safeParse({ ...value, version: 5 });
+    case 5:
+    case 6: {
+      const result = projectSchema.safeParse({ ...value, version: 6 });
       if (!result.success) throw new Error('Данные проекта повреждены или содержат недопустимые значения.');
       const project = result.data;
       if (value.version === 1 || value.version === 2 || value.version === 3) {

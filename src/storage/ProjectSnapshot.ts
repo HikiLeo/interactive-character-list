@@ -55,7 +55,7 @@ export async function captureProject({ id, sheet, objects, showInteractive, atta
   ]);
   return {
     metadata: {
-      version: 5,
+      version: 6,
       id,
       updatedAt: Date.now(),
       name: sheet.name,

@@ -1,4 +1,5 @@
 import type { Point, Size } from '../canvas/viewport';
+import type { RegionStyle } from './RegionStyle';
 
 export type ControlType = 'toggle' | 'counter' | 'text' | 'number' | 'formula';
 
@@ -22,6 +23,7 @@ export interface InteractiveObject {
   geometry: { type: 'polygon'; points: number[] };
   control: Control;
   sourceContourId?: number;
+  style?: RegionStyle;
 }
 
 export function createControl(type: ControlType): Control {

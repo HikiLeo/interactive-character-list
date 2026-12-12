@@ -4,10 +4,20 @@ export type FormulaResult = { value: number } | { error: string };
 type Expression = (resolve: (name: string) => number) => number;
 
 const functions = new Map([
+  ['окрменьш', Math.floor],
+  ['окрбольш', Math.ceil],
+  ['окр', Math.round],
   ['floor', Math.floor],
   ['ceil', Math.ceil],
   ['round', Math.round],
 ]);
+const comparisons = new Map<string, (a: number, b: number) => boolean>([
+  ['<', (a, b) => a < b], ['<=', (a, b) => a <= b],
+  ['>', (a, b) => a > b], ['>=', (a, b) => a >= b],
+  ['=', (a, b) => a === b], ['==', (a, b) => a === b],
+  ['<>', (a, b) => a !== b], ['!=', (a, b) => a !== b],
+]);
+const keywords = new Set(['если', 'тогда', 'иначеесли', 'иначе', 'конецесли']);
 const identifier = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 export const formulaLengthLimit = 512;
 
@@ -16,27 +26,50 @@ function checked(value: number): number {
   return value;
 }
 
-function compile(source: string): { expression: Expression; references: Set<string> } {
+function compile(source: string): Expression {
   const input = source.trim().replace(/^=/, '').trim();
   if (!input) throw new Error('Введите формулу.');
   if (source.length > formulaLengthLimit) throw new Error(`Формула длиннее ${formulaLengthLimit} символов.`);
-  const tokens = input.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[\p{L}_][\p{L}\p{N}_]*|\S/gu) ?? [];
-  const references = new Set<string>();
+  const tokens = input.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[\p{L}_][\p{L}\p{N}_]*|<=|>=|<>|!=|==|\S/gu) ?? [];
   let cursor = 0;
 
   function expect(token: string) {
-    if (tokens[cursor] !== token) throw new Error(`Ожидалось «${token}».`);
+    if (tokens[cursor]?.toLowerCase() !== token.toLowerCase()) throw new Error(`Ожидалось «${token}».`);
     cursor++;
+  }
+
+  function conditional(): Expression {
+    const branches: { condition: Expression; value: Expression }[] = [];
+    let previousLeft: Expression | undefined;
+    do {
+      const { expression, left } = comparison(previousLeft);
+      previousLeft = left;
+      expect('Тогда');
+      branches.push({ condition: expression, value: comparison().expression });
+      if (tokens[cursor]?.toLowerCase() !== 'иначеесли') break;
+      cursor++;
+    } while (true);
+    expect('Иначе');
+    const fallback = comparison().expression;
+    expect('КонецЕсли');
+    return resolve => {
+      for (const branch of branches) {
+        if (branch.condition(resolve) !== 0) return branch.value(resolve);
+      }
+      return fallback(resolve);
+    };
   }
 
   function operand(): Expression {
     const token = tokens[cursor++];
+    const lower = token?.toLowerCase();
+    if (lower === 'если') return conditional();
     if (token === '+' || token === '-') {
       const inner = operand();
       return resolve => token === '-' ? -inner(resolve) : inner(resolve);
     }
     if (token === '(') {
-      const inner = sum();
+      const inner = comparison().expression;
       expect(')');
       return inner;
     }
@@ -44,16 +77,15 @@ function compile(source: string): { expression: Expression; references: Set<stri
       const value = checked(Number(token));
       return () => value;
     }
-    if (token && identifier.test(token)) {
+    if (token && identifier.test(token) && lower && !keywords.has(lower)) {
       if (tokens[cursor] === '(') {
-        const run = functions.get(token);
+        const run = functions.get(lower);
         if (!run) throw new Error(`Неизвестная функция «${token}».`);
         cursor++;
-        const inner = sum();
+        const inner = comparison().expression;
         expect(')');
         return resolve => run(inner(resolve));
       }
-      references.add(token);
       return resolve => resolve(token);
     }
     throw new Error('Ожидалось число, имя переменной или выражение в скобках.');
@@ -86,17 +118,34 @@ function compile(source: string): { expression: Expression; references: Set<stri
     return result;
   }
 
-  const expression = sum();
+  function comparison(previousLeft?: Expression): { expression: Expression; left?: Expression } {
+    const shorthand = comparisons.has(tokens[cursor]);
+    if (shorthand && !previousLeft) throw new Error('В начале сравнения укажите число или переменную.');
+    const left = shorthand && previousLeft ? previousLeft : sum();
+    const compare = comparisons.get(tokens[cursor]);
+    if (!compare) return { expression: left };
+    cursor++;
+    const right = sum();
+    return { left, expression: resolve => compare(left(resolve), right(resolve)) ? 1 : 0 };
+  }
+
+  const { expression } = comparison();
   if (cursor < tokens.length) throw new Error(`Неожиданный символ «${tokens[cursor]}».`);
-  return { expression, references };
+  return expression;
 }
 
-type Frame = { id: string; expression: Expression; dependencies: Iterator<string> };
+class PendingReference {
+  readonly id: string;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+}
 
 export function evaluateFormulas(objects: InteractiveObject[]): Map<string, FormulaResult> {
   const results = new Map<string, FormulaResult>();
   const variables = new Map<string, InteractiveObject | null>();
-  const pending = new Map<string, Frame>();
+  const pending = new Map<string, Expression>();
   const active = new Set<string>();
 
   for (const object of objects) {
@@ -104,8 +153,7 @@ export function evaluateFormulas(objects: InteractiveObject[]): Map<string, Form
     if (name) variables.set(name, variables.has(name) ? null : object);
     if (object.control.type !== 'formula') continue;
     try {
-      const { expression, references } = compile(object.control.expression);
-      pending.set(object.id, { id: object.id, expression, dependencies: references.values() });
+      pending.set(object.id, compile(object.control.expression));
     } catch (reason) {
       results.set(object.id, { error: errorMessage(reason) });
     }
@@ -117,35 +165,36 @@ export function evaluateFormulas(objects: InteractiveObject[]): Map<string, Form
     if (!object) throw new Error(`Переменная «${name}» не найдена.`);
     const { control } = object;
     if (control.type === 'number' || control.type === 'counter') return control.value;
-    if (control.type !== 'formula') throw new Error(`Поле «${name}» не числовое.`);
+    if (control.type === 'toggle') return control.value ? 1 : 0;
+    if (control.type !== 'formula') throw new Error(`Поле «${name}» не числовое и не является переключателем.`);
     const result = results.get(object.id);
-    if (!result) throw new Error('Циклическая ссылка между формулами.');
+    if (!result) {
+      if (active.has(object.id)) throw new Error('Циклическая ссылка между формулами.');
+      throw new PendingReference(object.id);
+    }
     if ('error' in result) throw new Error(result.error);
     return result.value;
   }
 
-  for (const start of pending.values()) {
-    if (results.has(start.id)) continue;
+  for (const start of pending.keys()) {
+    if (results.has(start)) continue;
     const stack = [start];
-    active.add(start.id);
+    active.add(start);
     while (stack.length) {
-      const frame = stack[stack.length - 1];
-      const next = frame.dependencies.next();
-      if (!next.done) {
-        const dependency = variables.get(next.value);
-        const target = dependency && pending.get(dependency.id);
-        if (target && !results.has(target.id) && !active.has(target.id)) {
-          stack.push(target);
-          active.add(target.id);
-        }
-        continue;
-      }
+      const id = stack[stack.length - 1];
       try {
-        results.set(frame.id, { value: frame.expression(resolve) });
+        const expression = pending.get(id);
+        if (!expression) throw new Error('Формула не найдена.');
+        results.set(id, { value: expression(resolve) });
       } catch (reason) {
-        results.set(frame.id, { error: errorMessage(reason) });
+        if (reason instanceof PendingReference) {
+          stack.push(reason.id);
+          active.add(reason.id);
+          continue;
+        }
+        results.set(id, { error: errorMessage(reason) });
       }
-      active.delete(frame.id);
+      active.delete(id);
       stack.pop();
     }
   }

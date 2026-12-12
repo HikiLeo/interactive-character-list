@@ -16,11 +16,15 @@ export function PlayerView({ objects, selected, onActivate, onChange, formulas, 
   const current = objects.find(object => object.id === selected);
   return (
     <aside className="sidebar" aria-label="Управление листом">
-      <h2>Игровые поля</h2>
       {objects.length === 0 ? (
-        <p>Добавьте области в редакторе, чтобы пользоваться листом в режиме игрока.</p>
+        <>
+          <h2>Игровые поля</h2>
+          <p>Добавьте области в редакторе, чтобы пользоваться листом в режиме игрока.</p>
+        </>
       ) : (
-        <ul className="contour-list player-list">
+        <details className="player-fields">
+          <summary>Игровые поля ({objects.length})</summary>
+          <ul className="contour-list player-list">
           {objects.map(({ id, name, control }) => {
             const toggle = control.type === 'toggle';
             const value = control.type === 'formula' ? displayFormula(formulas.get(id))
@@ -38,7 +42,8 @@ export function PlayerView({ objects, selected, onActivate, onChange, formulas, 
               </li>
             );
           })}
-        </ul>
+          </ul>
+        </details>
       )}
       {current && current.control.type !== 'toggle' && (
         <section className="player-control control-fields" aria-label={current.name || 'Область без названия'}>

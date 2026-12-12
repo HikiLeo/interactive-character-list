@@ -94,6 +94,15 @@ dd { margin: .2rem 0 1rem; overflow-wrap: anywhere; }
 .counter-actions { display: flex; gap: .5rem; }
 .numeric-adjustment { display: grid; gap: .35rem; }
 .formula-result p { margin-top: .35rem; color: #9a3226; overflow-wrap: anywhere; }
+.formula-help summary, .player-fields summary { cursor: pointer; font-weight: 600; }
+.formula-help ul { display: grid; gap: .75rem; list-style: none; padding: 0; }
+.formula-help li { display: grid; gap: .3rem; overflow-wrap: anywhere; }
+.formula-help p { margin-top: .5rem; }
+.player-fields .player-list { max-height: 28dvh; overflow-y: auto; }
+.region-style summary { cursor: pointer; font-weight: 600; }
+.region-style > * + * { margin-top: .5rem; }
+.paint-row { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+.control-fields .paint-row input[type="color"] { width: 2rem; height: 1.75rem; padding: 0; flex: none; }
 .attachment-editor { display: grid; overflow-wrap: anywhere; }
 .attachment-editor summary { cursor: pointer; }
 .attachment-editor > * + * { margin-top: .45rem; }

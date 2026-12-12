@@ -1,6 +1,7 @@
 import { ControlFields } from '../controls/ControlFields';
 import { createControl, type ControlType, type InteractiveObject } from '../domain/InteractiveObjectManager';
 import { VertexEditor } from './VertexEditor';
+import { RegionStyleEditor } from './RegionStyleEditor';
 import type { FormulaResult } from '../domain/evaluateFormulas';
 import type { Attachment } from '../links/Attachment';
 import type { LinkContext } from '../links/MarkdownText';
@@ -47,6 +48,7 @@ export function ObjectInspector({ object, vertex, onSelectVertex, onChange, onDe
         onChange={next => onChange({ ...object, control: next })}
       />
       <p>Перетаскивайте вершины, чтобы изменить форму области.</p>
+      <RegionStyleEditor style={object.style} onChange={style => onChange({ ...object, style })} />
       <VertexEditor object={object} vertex={vertex} onSelect={onSelectVertex} onChange={onChange} />
       <button type="button" className="delete-button" onClick={onDelete}>Удалить область</button>
     </aside>

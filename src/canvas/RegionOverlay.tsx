@@ -1,5 +1,6 @@
 import { Circle, Line } from 'react-konva';
 import type { InteractiveObject } from '../domain/InteractiveObjectManager';
+import { areaFillColor, paintColor } from '../domain/RegionStyle';
 import type { Point } from './viewport';
 
 export interface RegionOverlayProps {
@@ -26,8 +27,8 @@ export function RegionOverlay({
           key={object.id}
           points={object.geometry.points}
           closed
-          fill={object.id === selected ? '#f5ae4d80' : '#5573c552'}
-          stroke={object.id === selected ? '#9c450c' : '#385695'}
+          fill={areaFillColor(object.style, object.id === selected ? '#f5ae4d80' : '#5573c552')}
+          stroke={paintColor(object.style?.areaStroke, object.id === selected ? '#9c450c' : '#385695')}
           strokeWidth={2}
           strokeScaleEnabled={false}
           listening={draft === null}

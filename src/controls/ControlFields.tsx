@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { setNumericLimit, setNumericValue, type Control } from '../domain/InteractiveObjectManager';
-import { displayFormula, formulaLengthLimit, type FormulaResult } from '../domain/evaluateFormulas';
+import { displayFormula, type FormulaResult } from '../domain/evaluateFormulas';
+import { FormulaEditor } from './FormulaEditor';
 import { NumericAdjustment } from './NumericAdjustment';
 import { MarkdownText, type LinkContext } from '../links/MarkdownText';
 import { appendMarkdown, type Attachment } from '../links/Attachment';
@@ -79,15 +80,7 @@ export function ControlFields({ control, onChange, editLimits = false, formula, 
     return (
       <>
         {editLimits && (
-          <label>
-            Формула
-            <input
-              value={control.expression}
-              maxLength={formulaLengthLimit}
-              placeholder="floor((str - 10) / 2)"
-              onChange={event => onChange({ ...control, expression: event.currentTarget.value })}
-            />
-          </label>
+          <FormulaEditor value={control.expression} onChange={expression => onChange({ ...control, expression })} />
         )}
         <div className="formula-result">
           Результат: <output>{displayFormula(formula)}</output>
