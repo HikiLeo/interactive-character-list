@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { createRoot } from 'react-dom/client';
 import { CharacterSheetRenderer } from './canvas/CharacterSheetRenderer';
 import { detectContours } from './contours/ContourDetector';
 import { ContourPanel, type ContourPreview } from './contours/ContourPanel';
@@ -16,9 +15,8 @@ import { appendMarkdown, attachmentLink, type Attachment } from './links/Attachm
 import { AttachmentDialog, type AttachmentScope } from './links/AttachmentDialog';
 import { mergeEmbeddedValues, type EmbeddedValue } from './links/embeddedValues';
 import { saveEmbeddedValue } from './storage/ProjectStorage';
-import './styles.css';
 
-function App() {
+export default function App() {
   const [document, setDocument] = useState<{ sheet: SheetDocument; id: string; revision: number }>();
   const [showInteractive, setShowInteractive] = useState(false);
   const [preview, setPreview] = useState<ContourPreview | null>(null);
@@ -150,7 +148,7 @@ function App() {
   return (
     <main className={!playing && selectedObject ? 'app has-inspector' : 'app'}>
       <header className="header">
-        <h1>Листы персонажей</h1>
+        <a href="#">← В меню</a>
         {sheet && (
           <div className="mode-switch" role="group" aria-label="Режим работы">
             <button type="button" aria-pressed={!playing} disabled={loading} onClick={() => setMode('editor')}>Редактор</button>
@@ -286,4 +284,3 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
