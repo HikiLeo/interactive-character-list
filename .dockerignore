@@ -7,3 +7,7 @@
 !tsconfig.json
 !src/
 !src/**
+
+!scripts/
+!scripts/**
+!vite.config.mts

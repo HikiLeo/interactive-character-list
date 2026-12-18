@@ -1,3 +1,4 @@
+import type { Card } from './catalog';
 import Dexie from 'dexie';
 export const traits = [
   'Ловкость',
@@ -22,6 +23,8 @@ export interface Hero {
   values: Record<string, string>;
   cards: string[];
   vault: string[];
+  custom?: Card[];
+  snapshots?: Card[];
 }
 export type Editor = { hero: Hero; update: (patch: Partial<Hero>) => void };
 export function fresh(): Hero {
@@ -46,6 +49,7 @@ export function fresh(): Hero {
 }
 const db = new Dexie('daggerheart');
 db.version(1).stores({ heroes: 'id', settings: 'key' });
+export const settings = db.table('settings');
 export const heroes = db.table<Hero>('heroes');
 export async function restore() {
   const last = await db.table('settings').get('last');

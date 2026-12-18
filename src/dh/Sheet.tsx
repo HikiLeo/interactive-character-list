@@ -29,7 +29,8 @@ import {
   type Editor,
 } from './model';
 import { Cards } from './Cards';
-import cards from './cards.json';
+import { useCatalog, resolveCards } from './catalog';
+import { Transfer } from './Transfer';
 
 const sections = {
   Персонаж: [
@@ -260,6 +261,7 @@ const tabs = {
 };
 type Panel = keyof typeof tabs | keyof typeof sections | 'Персонажи';
 export default function Sheet() {
+  const catalog = useCatalog();
   const [hero, set] = useState<Hero>();
   const [error, fail] = useState('');
   const [panel, open] = useState<Panel>();
@@ -297,6 +299,7 @@ export default function Sheet() {
     update: (patch: Partial<Hero>) => commit({ ...hero, ...patch }),
   };
   const v = hero.values;
+  const cards = resolveCards(hero, catalog.cards);
   const role =
     v.Класс ||
     cards.find((c) => c.kind === 'class' && hero.cards.includes(c.id))?.title;
@@ -332,15 +335,25 @@ export default function Sheet() {
             </div>
             <div className="content">
               {panel === 'Карты' ? (
-                <Cards {...editor} />
+                <Cards {...editor} {...catalog} cards={cards} />
               ) : panel === 'Персонажи' ? (
-                <Roster
-                  current={hero.id}
-                  choose={(h) => {
-                    commit(h);
-                    open('Персонаж');
-                  }}
-                />
+                <>
+                  <Transfer
+                    hero={hero}
+                    cards={cards}
+                    choose={(h) => {
+                      commit(h);
+                      open('Персонаж');
+                    }}
+                  />
+                  <Roster
+                    current={hero.id}
+                    choose={(h) => {
+                      commit(h);
+                      open('Персонаж');
+                    }}
+                  />
+                </>
               ) : panel === 'Бросок' ? (
                 <Roller hero={hero} start={trait} />
               ) : (

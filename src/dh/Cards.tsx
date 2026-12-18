@@ -1,14 +1,25 @@
 import { useState } from 'react';
 import { ChevronRight, Plus, ArrowLeft } from 'lucide-react';
-import cards from './cards.json';
+import { merge, type Card } from './catalog';
+import { CardForm } from './CardForm';
 import { kinds, type Editor } from './model';
-export function Cards({ hero, update }: Editor) {
+export function Cards({
+  hero,
+  update,
+  cards,
+  status,
+  refresh,
+}: Editor & { cards: Card[]; status: string; refresh: () => void }) {
   const [mode, setMode] = useState(hero.cards.length ? 'В игре' : 'Каталог');
   const [kind, category] = useState('class');
   const [domain, filter] = useState('');
   const [level, limit] = useState('');
   const [query, search] = useState('');
-  const [selected, show] = useState<(typeof cards)[number]>();
+  const [selectedId, show] = useState<string>();
+  const selected = cards.find((c) => c.id === selectedId);
+  const [draft, edit] = useState<Card>();
+  const custom = hero.custom ?? [];
+  const own = (id: string) => custom.some((c) => c.id === id);
   const [page, go] = useState(0);
   const catalog = mode === 'Каталог';
   const normalize = (s: string) => s.toLowerCase().replaceAll('ё', 'е');
@@ -30,6 +41,24 @@ export function Cards({ hero, update }: Editor) {
     go(0);
     show(undefined);
   }
+  if (draft)
+    return (
+      <CardForm
+        initial={draft}
+        cancel={() => edit(undefined)}
+        save={(card) => {
+          update({
+            custom: merge(custom, [card]),
+            cards: hero.cards.includes(card.id)
+              ? hero.cards
+              : [...hero.cards, card.id],
+          });
+          edit(undefined);
+          switchTo(hero.vault.includes(card.id) ? 'Запас' : 'В игре');
+          show(card.id);
+        }}
+      />
+    );
   if (selected) {
     const { id, title, info, body, path } = selected;
     const owned = hero.cards.includes(id);
@@ -79,17 +108,23 @@ export function Cards({ hero, update }: Editor) {
             </button>
           )}
         </div>
+        <button onClick={() => edit(selected)}>Редактировать</button>
         <article>
           <h2>{title}</h2>
-          <small>{info}</small>
+          <small>
+            {own(id) && 'Своя карта · '}
+            {info}
+          </small>
           <p>{body}</p>
-          <a
-            target="_blank"
-            rel="noreferrer"
-            href={'https://ru.daggerheart.su' + path}
-          >
-            ru.daggerheart.su ↗
-          </a>
+          {path && (
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={'https://ru.daggerheart.su' + path}
+            >
+              ru.daggerheart.su ↗
+            </a>
+          )}
         </article>
       </>
     );
@@ -103,6 +138,28 @@ export function Cards({ hero, update }: Editor) {
           </button>
         ))}
       </div>
+      <div className="row">
+        <button
+          onClick={() =>
+            edit({
+              id: 'local/' + crypto.randomUUID(),
+              kind,
+              title: '',
+              body: '',
+              info: '',
+              domain: '',
+              level: '',
+              path: '',
+            })
+          }
+        >
+          + Своя карта
+        </button>
+        <button disabled={status === 'Обновление…'} onClick={refresh}>
+          Обновить
+        </button>
+      </div>
+      <small role="status">{status}</small>
       {catalog && (
         <div className="row">
           <select
@@ -132,7 +189,10 @@ export function Cards({ hero, update }: Editor) {
                 <option value="">Все домены</option>
                 {Array.from(
                   new Set(
-                    cards.filter((c) => c.kind === kind).map((c) => c.domain),
+                    cards
+                      .filter((c) => c.kind === kind)
+                      .map((c) => c.domain)
+                      .filter(Boolean),
                   ),
                 ).map((d) => (
                   <option key={d}>{d}</option>
@@ -182,11 +242,12 @@ export function Cards({ hero, update }: Editor) {
       )}
       {!list.length && <p>Карт нет. Проверьте фильтры или откройте каталог.</p>}
       {list.slice(page * 5, page * 5 + 5).map((c) => (
-        <button className="entry" key={c.id} onClick={() => show(c)}>
+        <button className="entry" key={c.id} onClick={() => show(c.id)}>
           <span>
             {hero.cards.includes(c.id) && '✓ '}
             {c.title}
             <small>
+              {own(c.id) && 'Своя карта · '}
               {kinds[c.kind as keyof typeof kinds]} · {c.info}
             </small>
           </span>

@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "ag-psd": "^34.2.6",
+    "cheerio": "^1.2.0",
     "dexie": "^4.4.7",
     "konva": "^10.14.0",
     "lucide-react": "^1.94.0",
@@ -10,13 +11,14 @@
     "react-konva": "^19.3.2",
     "react-markdown": "^10.1.0",
     "remark-parse": "^11.0.0",
+    "sirv": "^3.0.2",
     "unified": "^11.0.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "cheerio": "^1.2.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.2"
   },
