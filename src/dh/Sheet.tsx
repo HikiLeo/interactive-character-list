@@ -31,6 +31,11 @@ import {
 import { Cards } from './Cards';
 import { useCatalog, resolveCards } from './catalog';
 import { Transfer } from './Transfer';
+import { Equipment } from './Equipment';
+import { useEquipment, inventory, armorValues } from './gear';
+import { Choice, levels } from './Choice';
+import { kinds } from './model';
+import type { Card } from './catalog';
 
 const sections = {
   Персонаж: [
@@ -44,14 +49,6 @@ const sections = {
     'Связи',
   ],
   Параметры: [...combat, ...resources.map((k) => k + ' макс.'), ...traits],
-  Оружие: [
-    'Основное оружие',
-    'Атака и урон',
-    'Дополнительное оружие',
-    'Атака и урон второй руки',
-    'Доспех',
-    'Свойства',
-  ],
   Инвентарь: ['Горсти', 'Мешки', 'Сундуки', 'Предметы', 'Расходники'],
   Опыт: [
     'Опыт 1',
@@ -76,7 +73,13 @@ function Fields({
   hero,
   update,
   section,
-}: Editor & { section: keyof typeof sections }) {
+  cards,
+  derived,
+}: Editor & {
+  section: keyof typeof sections;
+  cards: Card[];
+  derived: Record<string, string>;
+}) {
   return (
     <div className="fields">
       {section === 'Персонаж' && (
@@ -89,6 +92,37 @@ function Fields({
         </label>
       )}
       {sections[section].map((k) => {
+        const kind = Object.entries(kinds).find(([, name]) => name === k)?.[0];
+        const choices =
+          k === 'Уровень'
+            ? levels
+            : kind
+              ? cards
+                  .filter((c) => c.kind === kind)
+                  .map((c) => c.title)
+                  .sort((a, b) => a.localeCompare(b, 'ru'))
+              : undefined;
+        if (choices)
+          return (
+            <label key={k}>
+              {k}
+              <Choice
+                label={k}
+                options={choices}
+                value={hero.values[k] ?? ''}
+                empty={k === 'Уровень' ? '' : '—'}
+                onChange={(s) => update({ values: { ...hero.values, [k]: s } })}
+              />
+            </label>
+          );
+        if (k in derived)
+          return (
+            <label key={k}>
+              {k}
+              <input readOnly value={derived[k]} />
+              <small>Из доспехов</small>
+            </label>
+          );
         const long = [
           'Состояния',
           'Шрамы',
@@ -125,12 +159,12 @@ function Fields({
   );
 }
 const icons = [Heart, Flame, Sparkles, Shield];
-function Meters({ hero, update }: Editor) {
+function Meters({ hero, update, values }: Editor & { values: Hero['values'] }) {
   return (
     <div className="meters">
       {resources.map((k, i) => {
         const Icon = icons[i];
-        const max = Math.max(0, Number(hero.values[k + ' макс.']) || 0);
+        const max = Math.max(0, Number(values[k + ' макс.']) || 0);
         const n = Math.min(max, Number(hero.values[k]) || 0);
         function change(step: number) {
           update({ values: { ...hero.values, [k]: String(n + step) } });
@@ -253,7 +287,7 @@ function Roster({
 }
 const tabs = {
   Карты: Layers,
-  Оружие: Swords,
+  Снаряжение: Swords,
   Инвентарь: Backpack,
   Опыт: BookOpen,
   Заметки: NotebookPen,
@@ -262,6 +296,8 @@ const tabs = {
 type Panel = keyof typeof tabs | keyof typeof sections | 'Персонажи';
 export default function Sheet() {
   const catalog = useCatalog();
+  const [version, reload] = useState(0);
+  const equipment = useEquipment(version);
   const [hero, set] = useState<Hero>();
   const [error, fail] = useState('');
   const [panel, open] = useState<Panel>();
@@ -298,7 +334,9 @@ export default function Sheet() {
     hero,
     update: (patch: Partial<Hero>) => commit({ ...hero, ...patch }),
   };
-  const v = hero.values;
+  const gear = inventory(hero, equipment.items);
+  const derived = armorValues(hero.values, gear);
+  const v = { ...hero.values, ...derived };
   const cards = resolveCards(hero, catalog.cards);
   const role =
     v.Класс ||
@@ -324,7 +362,7 @@ export default function Sheet() {
           </button>
         </div>
         {error && <p role="alert">{error}</p>}
-        <Meters {...editor} />
+        <Meters {...editor} values={v} />
         {panel ? (
           <section className="drawer" key={panel}>
             <div className="row">
@@ -339,7 +377,7 @@ export default function Sheet() {
               ) : panel === 'Персонажи' ? (
                 <>
                   <Transfer
-                    hero={hero}
+                    hero={{ ...hero, gear }}
                     cards={cards}
                     choose={(h) => {
                       commit(h);
@@ -354,10 +392,22 @@ export default function Sheet() {
                     }}
                   />
                 </>
+              ) : panel === 'Снаряжение' ? (
+                <Equipment
+                  {...editor}
+                  gear={gear}
+                  {...equipment}
+                  refresh={() => reload((n) => n + 1)}
+                />
               ) : panel === 'Бросок' ? (
                 <Roller hero={hero} start={trait} />
               ) : (
-                <Fields {...editor} section={panel} />
+                <Fields
+                  {...editor}
+                  cards={cards}
+                  derived={derived}
+                  section={panel}
+                />
               )}
             </div>
           </section>

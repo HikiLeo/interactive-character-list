@@ -430,3 +430,36 @@
     min-width: 36px;
   }
 }
+.dh .reserve,
+.dh .gear-detail {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #182b34;
+  overflow-wrap: anywhere;
+}
+.dh .reserve summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-weight: 600;
+  padding: 4px;
+}
+.dh .reserve .entry {
+  width: 100%;
+  margin-top: 8px;
+  background: #102129;
+}
+.dh .gear-detail strong {
+  color: var(--gold);
+}
+.dh .gear-detail p:last-child {
+  margin-bottom: 0;
+}
+.dh .fields select {
+  font-size: 16px;
+  margin-top: 4px;
+}
+.dh .overview nav button {
+  min-width: 0;
+  padding-inline: 1px;
+}

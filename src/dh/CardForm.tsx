@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import type { Card } from './catalog';
 import { kinds } from './model';
+import { Choice, levels } from './Choice';
 export function CardForm({
   initial,
+  domains,
   save,
   cancel,
 }: {
   initial: Card;
+  domains: string[];
   save: (card: Card) => void;
   cancel: () => void;
 }) {
@@ -73,19 +76,20 @@ export function CardForm({
         <>
           <label>
             Домен
-            <input
+            <Choice
+              label="Домен"
+              options={domains}
               value={draft.domain}
-              onChange={(e) => set({ ...draft, domain: e.target.value })}
+              onChange={(domain) => set({ ...draft, domain })}
             />
           </label>
           <label>
             Уровень
-            <input
-              type="number"
-              min="1"
-              max="10"
+            <Choice
+              label="Уровень"
+              options={levels}
               value={draft.level}
-              onChange={(e) => set({ ...draft, level: e.target.value })}
+              onChange={(level) => set({ ...draft, level })}
             />
           </label>
         </>

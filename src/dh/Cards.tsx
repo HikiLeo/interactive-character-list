@@ -44,6 +44,9 @@ export function Cards({
   if (draft)
     return (
       <CardForm
+        domains={cards
+          .filter((c) => c.kind === 'domain-card')
+          .map((c) => c.domain)}
         initial={draft}
         cancel={() => edit(undefined)}
         save={(card) => {

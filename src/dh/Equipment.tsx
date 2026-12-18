@@ -1,0 +1,248 @@
+import { useState } from 'react';
+import { blank, equip, slots, type Item, type Slot } from './gear';
+import { GearForm, ranks } from './GearForm';
+import { Choice } from './Choice';
+import type { Editor } from './model';
+function summary(x: Item) {
+  return x.slot === 'armor'
+    ? 'Пороги ' + x.major + ' / ' + x.severe + ' · Броня ' + x.score
+    : [x.damage, x.type, x.trait, x.range, x.grip].filter(Boolean).join(' · ');
+}
+function Details({ x, level }: { x: Item; level: number }) {
+  return (
+    <article className="gear-detail">
+      <small>
+        {x.custom ? 'Свой предмет' : 'ru.daggerheart.su'}{' '}
+        {x.tier && '· Ранг ' + x.tier}
+      </small>
+      <h2>{x.title}</h2>
+      {x.slot === 'armor' ? (
+        <>
+          <p>
+            Броня +{x.score} · Базовые пороги {x.major} / {x.severe}
+          </p>
+          <strong>
+            С уровнем {level} · Значительный {Number(x.major) + level} · Тяжёлый{' '}
+            {Number(x.severe) + level}
+          </strong>
+        </>
+      ) : (
+        <>
+          <strong>
+            {x.damage} · {x.type}
+          </strong>
+          <p>{[x.trait, x.range, x.grip].filter(Boolean).join(' · ')}</p>
+        </>
+      )}
+      {x.feature && <p>{x.feature}</p>}
+    </article>
+  );
+}
+export function Equipment({
+  hero,
+  update,
+  items,
+  gear,
+  status,
+  refresh,
+}: Editor & {
+  items: Item[];
+  gear: Item[];
+  status: string;
+  refresh: () => void;
+}) {
+  const [slot, pick] = useState<Slot>('main');
+  const [catalog, browse] = useState(false);
+  const [query, search] = useState('');
+  const [tier, rank] = useState('');
+  const [page, go] = useState(0);
+  const [draft, edit] = useState<Item>();
+  const [selected, select] = useState<string>();
+  const owned = gear.filter((x) => x.slot === slot);
+  const current = owned.find((x) => x.active);
+  const reserve = owned.filter((x) => !x.active);
+  const focus =
+    gear.find((x) => x.id === selected) ?? items.find((x) => x.id === selected);
+  const level = Number(hero.values.Уровень || 0);
+  const normalize = (s: string) => s.toLowerCase().replaceAll('ё', 'е');
+  const list = items.filter(
+    (x) =>
+      x.slot === slot &&
+      (!tier || x.tier === tier) &&
+      normalize([x.title, summary(x), x.feature].join(' ')).includes(
+        normalize(query.trim()),
+      ),
+  );
+  const two = gear.find(
+    (x) => x.active && x.slot === 'main' && x.grip === 'Двуручное',
+  );
+  function home() {
+    edit(undefined);
+    select(undefined);
+    browse(false);
+    go(0);
+  }
+  function apply(item: Item, active: boolean) {
+    update({ gear: equip(gear, item, active) });
+    home();
+  }
+  function entry(x: Item) {
+    return (
+      <button className="entry" key={x.id} onClick={() => select(x.id)}>
+        <span>
+          {catalog && owned.some((y) => y.id === x.id) && '✓ '}
+          {x.title}
+          <small>
+            {x.tier && 'Ранг ' + x.tier + ' · '}
+            {summary(x)}
+          </small>
+        </span>
+        ›
+      </button>
+    );
+  }
+  if (draft)
+    return (
+      <GearForm
+        initial={draft}
+        cancel={() => edit(undefined)}
+        save={(x) => apply(x, !!x.active || !owned.some((y) => y.id === x.id))}
+      />
+    );
+  if (focus) {
+    const exists = owned.some((x) => x.id === focus.id);
+    return (
+      <>
+        <div className="row">
+          <button onClick={() => select(undefined)}>‹ Назад</button>
+          <button onClick={() => edit(focus)}>Редактировать</button>
+        </div>
+        <Details x={focus} level={level} />
+        {slot === 'off' && two && <small>В запас уйдёт {two.title}.</small>}
+        {focus.grip === 'Двуручное' && (
+          <small>Занимает обе руки. Второе оружие уйдёт в запас.</small>
+        )}
+        <div className="row">
+          <button className="gold" onClick={() => apply(focus, !focus.active)}>
+            {focus.active ? 'Снять' : 'Экипировать'}
+          </button>
+          {!exists ? (
+            <button onClick={() => apply(focus, false)}>В запас</button>
+          ) : (
+            <button
+              onClick={() => {
+                if (confirm('Удалить «' + focus.title + '» из снаряжения?')) {
+                  update({ gear: gear.filter((x) => x.id !== focus.id) });
+                  home();
+                }
+              }}
+            >
+              Удалить
+            </button>
+          )}
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="row">
+        {(Object.keys(slots) as Slot[]).map((s) => (
+          <button
+            key={s}
+            aria-pressed={slot === s}
+            onClick={() => {
+              pick(s);
+              search('');
+              rank('');
+              home();
+            }}
+          >
+            {slots[s]}
+          </button>
+        ))}
+      </div>
+      {catalog ? (
+        <>
+          <div className="row">
+            <button onClick={home}>‹ Назад</button>
+            <button disabled={status === 'Обновление…'} onClick={refresh}>
+              Обновить
+            </button>
+          </div>
+          <small>{status}</small>
+          <div className="row">
+            <input
+              type="search"
+              placeholder="Поиск"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
+                go(0);
+              }}
+            />
+            <Choice
+              label="Ранг"
+              value={tier}
+              options={ranks}
+              empty="Все ранги"
+              onChange={(s) => {
+                rank(s);
+                go(0);
+              }}
+            />
+          </div>
+          {list.length > 4 && (
+            <div className="row">
+              <button disabled={!page} onClick={() => go(page - 1)}>
+                ‹
+              </button>
+              {page + 1} / {Math.ceil(list.length / 4)}
+              <button
+                disabled={(page + 1) * 4 >= list.length}
+                onClick={() => go(page + 1)}
+              >
+                ›
+              </button>
+            </div>
+          )}
+          {list.slice(page * 4, page * 4 + 4).map(entry)}
+          {!list.length && <p>Ничего не найдено</p>}
+        </>
+      ) : (
+        <>
+          <div className="row">
+            <button className="gold" onClick={() => browse(true)}>
+              Каталог
+            </button>
+            <button onClick={() => edit(blank(slot))}>+ Создать</button>
+          </div>
+          {current ? (
+            <>
+              <Details x={current} level={level} />
+              <div className="row">
+                <button onClick={() => edit(current)}>Изменить</button>
+                <button onClick={() => apply(current, false)}>Снять</button>
+              </div>
+            </>
+          ) : (
+            <p>
+              {slot === 'off' && two
+                ? 'Обе руки заняты · ' + two.title
+                : 'Не экипировано'}
+            </p>
+          )}
+          <details className="reserve" key={slot}>
+            <summary>Запас · {reserve.length}</summary>
+            {reserve.map(entry)}
+            {!reserve.length && (
+              <small>
+                Добавьте предмет из каталога или снимите экипированный.
+              </small>
+            )}
+          </details>
+        </>
+      )}
+    </>
+  );
+}

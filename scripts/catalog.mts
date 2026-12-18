@@ -1,4 +1,5 @@
 import { load } from 'cheerio';
+import { equipment } from './equipment.mts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 async function page(path: string) {
@@ -99,7 +100,13 @@ export async function parseGroup(kind: string) {
   return cards;
 }
 
-const pending = new Map<string, ReturnType<typeof parseGroup>>();
+export async function parseEquipment() {
+  return equipment(await page('/equipment'));
+}
+function parse(kind: string) {
+  return kind === 'equipment' ? parseEquipment() : parseGroup(kind);
+}
+const pending = new Map<string, ReturnType<typeof parse>>();
 export function catalog(
   req: IncomingMessage,
   res: ServerResponse,
@@ -108,12 +115,15 @@ export function catalog(
   if (!req.url?.startsWith('/api/cards/')) return next();
   const kind = req.url.slice('/api/cards/'.length);
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method !== 'GET' || !groups.includes(kind)) {
+  if (
+    req.method !== 'GET' ||
+    !(kind === 'equipment' || groups.includes(kind))
+  ) {
     res.writeHead(404).end();
     return;
   }
   const request =
-    pending.get(kind) ?? parseGroup(kind).finally(() => pending.delete(kind));
+    pending.get(kind) ?? parse(kind).finally(() => pending.delete(kind));
   pending.set(kind, request);
   request
     .then((cards) => {

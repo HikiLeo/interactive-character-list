@@ -18,6 +18,7 @@ export const kinds = {
   'domain-card': 'Домен',
 };
 export interface Hero {
+  gear?: import('./gear').Item[];
   id: string;
   name: string;
   values: Record<string, string>;
