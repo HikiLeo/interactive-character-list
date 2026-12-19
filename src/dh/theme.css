@@ -628,3 +628,36 @@
 .dh .gear-option button {
   margin-top: auto;
 }
+.dh .card-picker,
+.dh .card-gallery {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.dh .card-gallery-nav button {
+  flex: 0 0 44px;
+}
+.dh .card-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 7px;
+  text-align: left;
+}
+.dh .card-choice[aria-pressed='true'] small {
+  color: inherit;
+}
+.dh .card-excerpt {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dh .gear-carousel:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}

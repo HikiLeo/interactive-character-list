@@ -1,3 +1,4 @@
+import { CardPicker } from './CardPicker';
 import { useState } from 'react';
 import { traits, type Editor } from './model';
 import { Choice } from './Choice';
@@ -188,26 +189,6 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
   const freeDue =
     current.some((x) => x.name === 'Новый уровень') &&
     !current.some((x) => x.name === 'Карта за уровень');
-  function cardChoice(
-    items: Card[],
-    value: string,
-    change: (id: string) => void,
-  ) {
-    return (
-      <select
-        aria-label="Выбор карты"
-        value={value}
-        onChange={(e) => change(e.target.value)}
-      >
-        <option value="">Выберите карту</option>
-        {items.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.title} · {c.info}
-          </option>
-        ))}
-      </select>
-    );
-  }
   return (
     <>
       {selectable.length > 1 && (
@@ -315,17 +296,18 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
                   ))}
                 </div>
               )}
-              {card &&
-                cardChoice(available, a, (id) => {
-                  first(id);
-                  second('');
-                  if (index === 8) filter('');
-                })}
-              {card && a && (
-                <details className="reserve">
-                  <summary>Описание карты</summary>
-                  <article>{cards.find((c) => c.id === a)?.body}</article>
-                </details>
+              {card && (
+                <CardPicker
+                  key={index}
+                  label={index === 8 ? 'Класс мультикласса' : 'Выбор карты'}
+                  cards={available}
+                  value={a}
+                  onSelect={(id) => {
+                    first(id);
+                    second('');
+                    if (index === 8) filter('');
+                  }}
+                />
               )}
               {index === 8 && secondClass && (
                 <Choice
@@ -336,21 +318,21 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
                   onChange={filter}
                 />
               )}
-              {index === 8 &&
-                a &&
-                cardChoice(
-                  cards.filter(
+              {index === 8 && secondClass && (
+                <CardPicker
+                  key={secondClass.id}
+                  label="Основа подкласса"
+                  cards={cards.filter(
                     (c) =>
                       c.kind === 'subclass' &&
-                      c.info.includes('Основа') &&
-                      c.info.includes(
-                        cards.find((x) => x.id === a)?.title ?? '',
-                      ) &&
+                      c.info.split(' · ')[0] === 'Основа' &&
+                      c.info.split(' · ')[1] === secondClass.title &&
                       !hero.cards.includes(c.id),
-                  ),
-                  b,
-                  second,
-                )}
+                  )}
+                  value={b}
+                  onSelect={second}
+                />
+              )}
               {index === 10 && (
                 <>
                   <input

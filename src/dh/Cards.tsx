@@ -1,6 +1,7 @@
+import { CardGallery } from './CardPicker';
 import { Effects } from './Effects';
 import { useState } from 'react';
-import { ChevronRight, Plus, ArrowLeft } from 'lucide-react';
+import { Plus, ArrowLeft } from 'lucide-react';
 import { merge, type Card } from './catalog';
 import { CardForm } from './CardForm';
 import { kinds, type Editor } from './model';
@@ -247,19 +248,27 @@ export function Cards({
         </div>
       )}
       {!list.length && <p>Карт нет. Проверьте фильтры или откройте каталог.</p>}
-      {list.slice(page * 5, page * 5 + 5).map((c) => (
-        <button className="entry" key={c.id} onClick={() => show(c.id)}>
-          <span>
-            {hero.cards.includes(c.id) && '✓ '}
-            {c.title}
-            <small>
-              {own(c.id) && 'Своя карта · '}
-              {kinds[c.kind as keyof typeof kinds]} · {c.info}
-            </small>
-          </span>
-          <ChevronRight />
-        </button>
-      ))}
+      {list.length > 0 && (
+        <CardGallery
+          key={
+            mode +
+            '|' +
+            page +
+            '|' +
+            query +
+            '|' +
+            kind +
+            '|' +
+            domain +
+            '|' +
+            level
+          }
+          label={mode}
+          cards={list.slice(page * 5, page * 5 + 5)}
+          owned={hero.cards}
+          onSelect={show}
+        />
+      )}
       <small>Источник · ru.daggerheart.su</small>
     </>
   );

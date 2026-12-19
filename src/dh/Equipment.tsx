@@ -90,14 +90,20 @@ export function Equipment({
   }
   function entry(x: Item) {
     return (
-      <button className="entry" key={x.id} onClick={() => select(x.id)}>
+      <button
+        className="entry gear-option card-choice"
+        key={x.id}
+        onClick={() => select(x.id)}
+      >
         <span>
+          <CatalogImage src={x.image} />
           {catalog && owned.some((y) => y.id === x.id) && '✓ '}
           {x.title}
           <small>
             {x.tier && 'Ранг ' + x.tier + ' · '}
             {summary(x)}
           </small>
+          {x.feature && <span className="card-excerpt">{x.feature}</span>}
         </span>
         ›
       </button>
@@ -215,7 +221,16 @@ export function Equipment({
               </button>
             </div>
           )}
-          {list.slice(page * 4, page * 4 + 4).map(entry)}
+          {list.length > 0 && (
+            <div
+              className="gear-carousel"
+              key={slot + page + query + tier}
+              tabIndex={0}
+              aria-label="Карточки снаряжения"
+            >
+              {list.slice(page * 4, page * 4 + 4).map(entry)}
+            </div>
+          )}
           {!list.length && <p>Ничего не найдено</p>}
         </>
       ) : (
@@ -250,7 +265,15 @@ export function Equipment({
           )}
           <details className="reserve" key={slot}>
             <summary>Запас · {reserve.length}</summary>
-            {reserve.map(entry)}
+            {reserve.length > 0 && (
+              <div
+                className="gear-carousel"
+                tabIndex={0}
+                aria-label="Предметы в запасе"
+              >
+                {reserve.map(entry)}
+              </div>
+            )}
             {!reserve.length && (
               <small>
                 Добавьте предмет из каталога или снимите экипированный.

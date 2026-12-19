@@ -1,3 +1,4 @@
+import { CardPicker } from './CardPicker';
 import { StartingGear } from './StartingGear';
 import { useEffect, useState } from 'react';
 import { Choice } from './Choice';
@@ -73,27 +74,6 @@ export function Creation({
     }
     save({ ...draft, picks: next });
   }
-  function choice(
-    label: string,
-    list: { id: string; title: string }[],
-    value: string,
-    change: (s: string) => void,
-  ) {
-    return (
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => change(e.target.value)}
-      >
-        <option value="">Выбрать</option>
-        {list.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.title}
-          </option>
-        ))}
-      </select>
-    );
-  }
   const statOk =
     traits
       .map((t) => stat(t))
@@ -139,21 +119,19 @@ export function Creation({
         {headings[step]} · {step + 1}/{headings.length}
       </h2>
       {step < 4 && (
-        <>
-          {choice(
-            headings[step],
-            cards.filter(
-              (c) =>
-                c.kind === kinds[step] &&
-                (step !== 1 ||
-                  (c.info.split(' · ')[0] === 'Основа' &&
-                    c.info.split(' · ')[1] === klass?.title)),
-            ),
-            picks[step],
-            (s) => pick(step, s),
+        <CardPicker
+          key={step}
+          label={headings[step]}
+          cards={cards.filter(
+            (c) =>
+              c.kind === kinds[step] &&
+              (step !== 1 ||
+                (c.info.split(' · ')[0] === 'Основа' &&
+                  c.info.split(' · ')[1] === klass?.title)),
           )}
-          <article>{cards.find((c) => c.id === picks[step])?.body}</article>
-        </>
+          value={picks[step]}
+          onSelect={(id) => pick(step, id)}
+        />
       )}
       {step === 4 && (
         <>
@@ -208,15 +186,13 @@ export function Creation({
       )}
       {step === 7 &&
         [4, 5].map((i) => (
-          <label key={i}>
-            Карта {i - 3}
-            {choice(
-              'Карта ' + (i - 3),
-              domainCards.filter((c) => c.id !== picks[i === 4 ? 5 : 4]),
-              picks[i],
-              (s) => pick(i, s),
-            )}
-          </label>
+          <CardPicker
+            key={i}
+            label={'Карта домена ' + (i - 3)}
+            cards={domainCards.filter((c) => c.id !== picks[i === 4 ? 5 : 4])}
+            value={picks[i]}
+            onSelect={(id) => pick(i, id)}
+          />
         ))}
       {step === 8 &&
         ['Имя', 'Местоимения', 'Предыстория', 'Связи'].map((s) => (
