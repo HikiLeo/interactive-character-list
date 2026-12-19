@@ -593,3 +593,38 @@
   border-radius: 8px;
   margin-bottom: 10px;
 }
+.dh .starting-gear {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.dh .gear-carousel {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(82%, 280px);
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: 10px;
+  align-items: stretch;
+}
+.dh .gear-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scroll-snap-align: start;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #182b34;
+}
+.dh .gear-option .catalog-image {
+  width: 100%;
+  height: 104px;
+  margin: 0;
+  object-fit: contain;
+}
+.dh .gear-option button {
+  margin-top: auto;
+}

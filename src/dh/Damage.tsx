@@ -8,12 +8,14 @@ export function Damage({
   bonus,
   mastery,
   combo,
+  extraD4 = 0,
 }: {
   formula: string;
   feature?: string;
   bonus: number;
   mastery: number;
   combo: number;
+  extraD4?: number;
 }) {
   const [result, show] = useState('');
   const parsed = damageRoll(formula, mastery, feature, die);
@@ -30,8 +32,22 @@ export function Damage({
     <>
       <div className="row">
         {parsed && (
-          <button onClick={() => report(parsed.roll(), bonus + parsed.flat)}>
+          <button
+            onClick={() =>
+              report(
+                [
+                  ...parsed.roll(),
+                  ...Array.from(
+                    { length: Math.min(100, Math.max(0, extraD4)) },
+                    () => die(4),
+                  ),
+                ],
+                bonus + parsed.flat,
+              )
+            }
+          >
             Урон · {parsed.label}
+            {extraD4 > 0 ? ' + ' + extraD4 + 'd4' : ''}
           </button>
         )}
         {combo > 0 && (

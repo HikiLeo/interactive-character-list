@@ -1,3 +1,4 @@
+import { actionCost } from './action-cost';
 import { Progress } from './Progress';
 import { Creation } from './Creation';
 import { Actions } from './Effects';
@@ -356,6 +357,7 @@ export default function Sheet() {
   const [panel, open] = useState<Panel>();
   const [trait, pick] = useState(traits[0]);
   const [attack, aim] = useState(false);
+  const [selectedAttackBonus, setAttackBonus] = useState(0);
   const revision = useRef(0);
   useEffect(() => {
     void restore()
@@ -472,12 +474,110 @@ export default function Sheet() {
                     result={result}
                     combo={isFighter(hero, cards) ? comboDie(hero.advances) : 0}
                     dimLight={!!hero.dimLight}
+                    modes={hero.modes ?? {}}
+                    endMode={(id) => {
+                      const modes = { ...hero.modes };
+                      if (id) delete modes[id];
+                      editor.update({ modes: id ? modes : {} });
+                    }}
+                    spend={(resource, amount = 1, tracked, action, source) => {
+                      const next = actionCost(hero.values, v, resource, amount);
+                      if (
+                        tracked?.counter &&
+                        tracked.counter.value >= tracked.counter.max
+                      )
+                        return;
+                      if (next !== undefined) {
+                        const values = {
+                          ...hero.values,
+                          [resource]: String(next),
+                        };
+                        if (action?.recover) {
+                          const {
+                            resource: target,
+                            amount,
+                            die,
+                          } = action.recover;
+                          const delta = die
+                            ? 1 + Math.floor(Math.random() * amount)
+                            : amount;
+                          const current = Number(values[target] || 0);
+                          values[target] = String(
+                            ['Здоровье', 'Надежда'].includes(target)
+                              ? Math.min(
+                                  Number(v[target + ' макс.'] || 0),
+                                  current + delta,
+                                )
+                              : Math.max(0, current - delta),
+                          );
+                        }
+                        editor.update({
+                          ...(action?.mode && source
+                            ? {
+                                modes: {
+                                  ...hero.modes,
+                                  [source.id]: action.mode,
+                                },
+                              }
+                            : {}),
+                          ...(tracked?.counter
+                            ? {
+                                rules: {
+                                  ...hero.rules,
+                                  [tracked.id]: {
+                                    tags: tracked.tags,
+                                    effects:
+                                      hero.rules?.[tracked.id]?.effects ??
+                                      tracked.effects,
+                                    actions: tracked.actions,
+                                    linkedItems: tracked.linkedItems,
+                                    counter: {
+                                      ...tracked.counter,
+                                      value: tracked.counter.value + 1,
+                                    },
+                                  },
+                                },
+                              }
+                            : {}),
+                          values,
+                        });
+                      }
+                    }}
                     toggleLight={() =>
                       editor.update({ dimLight: !hero.dimLight })
                     }
                     rest={(event) =>
                       editor.update({
                         rules: resetCounters(hero.rules ?? {}, event),
+                        modes: {},
+                        values:
+                          event !== 'session' &&
+                          active.some(
+                            (s) =>
+                              s.id === 'community/frostborne' ||
+                              s.id === 'gear/blessed-anlace',
+                          )
+                            ? {
+                                ...hero.values,
+                                Здоровье: String(
+                                  Math.min(
+                                    Number(v['Здоровье макс.'] || 0),
+                                    Number(hero.values.Здоровье || 0) +
+                                      Number(
+                                        active.some(
+                                          (s) =>
+                                            s.id === 'community/frostborne',
+                                        ),
+                                      ) +
+                                      Number(
+                                        active.some(
+                                          (s) => s.id === 'gear/blessed-anlace',
+                                        ),
+                                      ),
+                                  ),
+                                ),
+                              }
+                            : hero.values,
                       })
                     }
                     count={(s, value) => {
@@ -489,11 +589,14 @@ export default function Sheet() {
                               tags: s.tags,
                               effects: hero.rules?.[s.id]?.effects ?? s.effects,
                               counter: { ...s.counter, value },
+                              actions: s.actions,
+                              linkedItems: s.linkedItems,
                             },
                           },
                         });
                     }}
-                    roll={(t) => {
+                    roll={(t, bonus) => {
+                      setAttackBonus(bonus);
                       aim(true);
                       pick(t);
                       open('Бросок');
@@ -530,7 +633,10 @@ export default function Sheet() {
                 ) : panel === 'Бросок' ? (
                   <Roller
                     attack={attack}
-                    hero={{ ...hero, values: v }}
+                    hero={{
+                      ...hero,
+                      values: { ...v, Атака: String(selectedAttackBonus) },
+                    }}
                     start={trait}
                   />
                 ) : (

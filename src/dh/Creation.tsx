@@ -1,3 +1,4 @@
+import { StartingGear } from './StartingGear';
 import { useEffect, useState } from 'react';
 import { Choice } from './Choice';
 import { fresh, traits, type Hero } from './model';
@@ -59,7 +60,6 @@ export function Creation({
     (c) =>
       c.kind === 'domain-card' && c.level === '1' && domains.includes(c.domain),
   );
-  const main = items.find((x) => x.id === gear[0]);
   const stat = (s: string) => values[s] ?? '';
   const write = (s: string, v: string) =>
     save({ ...draft, values: { ...values, [s]: v } });
@@ -199,32 +199,13 @@ export function Creation({
           <small>Каждый заполненный опыт получает +2.</small>
         </>
       )}
-      {step === 6 &&
-        ['main', 'off', 'armor'].map((slot, i) => (
-          <label key={slot}>
-            {['Основное', 'Вторая рука', 'Доспех'][i]}
-            {choice(
-              slot,
-              items.filter(
-                (x) =>
-                  x.slot === slot &&
-                  x.tier === '1' &&
-                  (slot !== 'off' || main?.grip !== 'Двуручное'),
-              ),
-              gear[i] ?? '',
-              (s) => {
-                const next = gear.slice();
-                next[i] = s;
-                if (
-                  i === 0 &&
-                  items.find((x) => x.id === s)?.grip === 'Двуручное'
-                )
-                  next[1] = '';
-                save({ ...draft, gear: next });
-              },
-            )}
-          </label>
-        ))}
+      {step === 6 && (
+        <StartingGear
+          items={items}
+          selected={gear}
+          change={(next) => save({ ...draft, gear: next })}
+        />
+      )}
       {step === 7 &&
         [4, 5].map((i) => (
           <label key={i}>

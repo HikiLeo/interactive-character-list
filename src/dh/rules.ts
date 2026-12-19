@@ -23,10 +23,45 @@ const effect = z.object({
   amount: z.number(),
   scale: z.string(),
   condition: z
-    .enum(['unarmored', 'unarmed', 'armored', 'full-stress', 'dim-light'])
+    .enum([
+      'unarmored',
+      'unarmed',
+      'armored',
+      'full-stress',
+      'dim-light',
+      'full-armor',
+      'mode-earth',
+      'mode-air',
+      'mode-fire',
+      'mode-water',
+      'mode-hybrid',
+      'mode-relentless',
+    ])
     .optional(),
 });
 export const config = z.object({
+  linkedItems: z.array(z.string()).optional(),
+  actions: z
+    .array(
+      z.object({
+        label: z.string(),
+        instruction: z.string(),
+        cost: z.enum(['Броня', 'Стресс', 'Надежда', 'Здоровье']),
+        amount: z.number().int().min(1).max(9).optional(),
+        track: z.boolean().optional(),
+        mode: z
+          .enum(['earth', 'air', 'fire', 'water', 'hybrid', 'relentless'])
+          .optional(),
+        recover: z
+          .object({
+            resource: z.enum(['Здоровье', 'Стресс', 'Броня', 'Надежда']),
+            amount: z.number().int().positive(),
+            die: z.boolean().optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
   tags: z.array(z.string()),
   effects: z.array(effect),
   counter: z
@@ -48,6 +83,7 @@ export const advancement = z.object({
   effects: z.array(effect),
 });
 export const extras = z.object({
+  modes: z.record(z.string(), z.string()).optional(),
   dimLight: z.boolean().optional(),
   rules: z.record(z.string(), config).optional(),
   advances: z.array(advancement).optional(),
@@ -78,6 +114,11 @@ export const targets = [
   'Атака',
   'Урон',
   'Урон вплотную',
+  'Урон основного оружия вплотную',
+  'Атака этим оружием',
+  'Урон этим оружием',
+  'Доп. d4 вплотную',
+  'Мастерство урона',
   ...Array.from({ length: 5 }, (_, i) => 'Бонус ' + (i + 1)),
 ];
 export const plus = (target: string, amount = 1, scale = '') => ({
@@ -146,6 +187,9 @@ export function defaults(id: string, item?: Item, card?: Card): Rule {
             ),
           ],
     effects: preset?.effects ?? effects,
+    actions: preset?.actions,
+    counter: preset?.counter,
+    linkedItems: preset?.linkedItems,
   };
 }
 export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
@@ -187,21 +231,95 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
   const divine =
     hero.cards.includes('subclass/divine-wielder-foundation') &&
     !hero.vault.includes('subclass/divine-wielder-foundation');
+  const modes = new Set(
+    Object.entries(hero.modes ?? {})
+      .filter(([id]) => hero.cards.includes(id) && !hero.vault.includes(id))
+      .map(([, mode]) => mode),
+  );
   const active = (rule: Rule): Rule => ({
     ...rule,
     effects: rule.effects.filter((e) =>
-      e.condition === 'unarmored'
-        ? !equipped('armor')
-        : e.condition === 'unarmed'
-          ? !equipped('main') && !equipped('off')
-          : e.condition === 'armored'
-            ? equipped('armor')
-            : e.condition === 'dim-light'
-              ? !!hero.dimLight
-              : true,
+      e.condition?.startsWith('mode-')
+        ? modes.has(e.condition.slice(5))
+        : e.condition === 'unarmored'
+          ? !equipped('armor')
+          : e.condition === 'unarmed'
+            ? !equipped('main') && !equipped('off')
+            : e.condition === 'armored'
+              ? equipped('armor')
+              : e.condition === 'dim-light'
+                ? !!hero.dimLight
+                : true,
     ),
   });
   return [
+    ...(['drakona', 'ribbet'] as const).flatMap((kind) => {
+      const id = 'ancestry/' + kind;
+      if (!hero.cards.includes(id) || hero.vault.includes(id)) return [];
+      const tongue = kind === 'ribbet';
+      const title = tongue ? 'Длинный язык' : 'Элементальное дыхание';
+      const body = tongue
+        ? 'Отметьте 1 Стресс при атаке языком.'
+        : 'Выберите элемент дыхания.';
+      const weapon: Item = {
+        ...fighterWeapon,
+        id: 'linked/' + kind,
+        title,
+        feature: body,
+        trait: tongue ? 'Искусность' : 'Инстинкт',
+        range: tongue ? 'Средне' : 'Близко',
+        damage: tongue ? 'd12' : 'd8',
+        type: tongue ? 'Физический' : 'Магический',
+      };
+      return [
+        { id: weapon.id, title, body, tags: ['Атака'], effects: [], weapon },
+      ];
+    }),
+    ...gear
+      .filter((x) => x.active && !x.custom)
+      .flatMap((x) => {
+        const alternate =
+          /Универсальное:.*характеристиками:\s*([^,]+),\s*([^,]+),\s*(d\d+(?:\s*\+\s*\d+)?)/i.exec(
+            x.feature,
+          );
+        if (!alternate || x.id === 'hand-sling') return [];
+        const [_, trait, range, damage] = alternate;
+        const title = x.title + ' · ' + range;
+        return [
+          {
+            id: 'linked/alternate/' + x.id,
+            title,
+            body: x.feature,
+            tags: ['Атака'],
+            effects: [],
+            weapon: {
+              ...x,
+              id: 'alternate/' + x.id,
+              title,
+              trait,
+              range,
+              damage,
+            },
+          },
+        ];
+      }),
+    ...gear
+      .filter((x) => x.active && x.id === 'hand-sling' && !x.custom)
+      .map((x) => ({
+        id: 'linked/hand-sling',
+        title: x.title + ' · Средне',
+        body: x.feature,
+        tags: ['Атака'],
+        effects: [],
+        weapon: {
+          ...x,
+          id: 'linked/hand-sling',
+          title: x.title + ' · Средне',
+          trait: 'Искусность',
+          range: 'Средне',
+          damage: 'd8 + 4',
+        },
+      })),
     ...(divine
       ? gear
           .filter(
@@ -304,7 +422,12 @@ export function calculate(base: Hero['values'], active: Source[]) {
       for (const e of s.effects) {
         if (!targets.includes(e.target) || traits.includes(e.target) !== phase)
           continue;
-        if (e.condition === 'full-stress') continue;
+        if (
+          e.condition === 'full-stress' ||
+          e.condition === 'full-armor' ||
+          e.scale === 'Мастерство'
+        )
+          continue;
         const value = e.amount * (e.scale ? Number(snapshot[e.scale] || 0) : 1);
         lines.push({ id: s.id, source: s.title, target: e.target, value });
         values[e.target] = String(Number(values[e.target] || 0) + value);
@@ -312,6 +435,36 @@ export function calculate(base: Hero['values'], active: Source[]) {
   }
   for (const s of active)
     for (const e of s.effects) {
+      if (
+        e.scale === 'Мастерство' &&
+        (!e.condition?.startsWith('mode-') ||
+          active.some(
+            (source) => source.id === s.id && source.effects.includes(e),
+          )) &&
+        ['Значит. урон', 'Тяж. урон'].includes(e.target)
+      ) {
+        const value = e.amount * Number(values.Мастерство || 0);
+        values[e.target] = String(Number(values[e.target] || 0) + value);
+        lines.push({ id: s.id, source: s.title, target: e.target, value });
+        continue;
+      }
+      if (e.condition === 'full-armor') {
+        const max = Number(values['Броня макс.'] || 0);
+        if (
+          max > 0 &&
+          Number(values.Броня || 0) >= max &&
+          ['Значит. урон', 'Тяж. урон'].includes(e.target)
+        ) {
+          values[e.target] = String(Number(values[e.target] || 0) + e.amount);
+          lines.push({
+            id: s.id,
+            source: s.title,
+            target: e.target,
+            value: e.amount,
+          });
+        }
+        continue;
+      }
       if (
         e.condition !== 'full-stress' ||
         Number(values.Стресс || 0) < Number(values['Стресс макс.'] || 0) ||

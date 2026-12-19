@@ -63,3 +63,101 @@ test('Unarmored defense and spiritual weapon follow active equipment', () => {
     ),
   );
 });
+test('IronTree thresholds depend on marked slots after other armor bonuses', () => {
+  const hero = fresh();
+  const armor = {
+    id: 'irontree-breastplate-armor',
+    slot: 'armor',
+    active: true,
+    feature: '',
+  };
+  const active = sources(hero, catalog, [armor]);
+  const values = { ...hero.values, 'Броня макс.': '4' };
+  assert.equal(
+    calculate({ ...values, Броня: '3' }, active).values['Значит. урон'],
+    '7',
+  );
+  assert.equal(
+    calculate({ ...values, Броня: '4' }, active).values['Значит. урон'],
+    '9',
+  );
+  assert.equal(
+    calculate({ ...values, Броня: '4' }, sources(hero, catalog, [])).values[
+      'Значит. урон'
+    ],
+    '7',
+  );
+});
+test('Armor action cost is exposed only while equipped', () => {
+  const hero = fresh();
+  const armor = {
+    id: 'runetan-floating-armor',
+    slot: 'armor',
+    active: true,
+    feature: '',
+  };
+  assert.equal(sources(hero, catalog, [armor])[0].actions[0].cost, 'Броня');
+  armor.active = false;
+  assert.equal(sources(hero, catalog, [armor]).length, 0);
+});
+test('Offhand paired bonus and sling mode require active equipment', () => {
+  const hero = fresh();
+  const paired = { id: 'shortsword', slot: 'off', active: true, feature: '' };
+  const sling = { id: 'hand-sling', slot: 'off', active: true, feature: '' };
+  const bonus = (gear) =>
+    calculate(hero.values, sources(hero, catalog, gear)).values[
+      'Урон основного оружия вплотную'
+    ];
+  assert.equal(bonus([paired]), '2');
+  paired.active = false;
+  assert.equal(bonus([paired]), undefined);
+  const mode = sources(hero, catalog, [sling]).find(
+    (s) => s.id === 'linked/hand-sling',
+  );
+  assert.equal(mode.weapon.range, 'Средне');
+  assert.equal(mode.weapon.damage, 'd8 + 4');
+});
+import { actionCost } from '../src/dh/action-cost.ts';
+test('Action costs spend hope and remaining health and mark stress', () => {
+  const values = fresh().values;
+  assert.equal(actionCost(values, values, 'Надежда', 2), 0);
+  assert.equal(actionCost(values, values, 'Надежда', 3), undefined);
+  assert.equal(actionCost(values, values, 'Стресс', 2), 2);
+  assert.equal(actionCost(values, values, 'Здоровье', 1), 5);
+});
+test('A linked ancestry attack disappears when its card is stored', () => {
+  const h = fresh();
+  h.cards = ['ancestry/drakona', 'ancestry/ribbet'];
+  const active = sources(h, catalog, []);
+  assert.equal(
+    active.find((s) => s.id === 'linked/drakona').weapon.damage,
+    'd8',
+  );
+  assert.equal(
+    active.find((s) => s.id === 'linked/ribbet').weapon.damage,
+    'd12',
+  );
+  h.vault = ['ancestry/drakona'];
+  assert.ok(!sources(h, catalog, []).some((s) => s.id === 'linked/drakona'));
+});
+test('Equipped reliable weapon identifies its own attack modifier', () => {
+  const h = fresh();
+  const weapon = {
+    id: 'broadsword',
+    slot: 'main',
+    title: 'Меч',
+    active: true,
+    feature: '',
+  };
+  const result = calculate(h.values, sources(h, catalog, [weapon]));
+  assert.deepEqual(
+    result.lines.find((l) => l.target === 'Атака этим оружием'),
+    {
+      id: 'gear/broadsword',
+      target: 'Атака этим оружием',
+      source: 'Меч',
+      value: 1,
+    },
+  );
+  assert.equal(result.values.Атака, undefined);
+});

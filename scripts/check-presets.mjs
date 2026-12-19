@@ -40,7 +40,7 @@ for (const [id, rule] of Object.entries(presets)) {
     rule.effects.some(
       (e) =>
         !targets.includes(e.target) ||
-        !['', 'Уровень', ...traits].includes(e.scale) ||
+        !['', 'Уровень', 'Мастерство', ...traits].includes(e.scale) ||
         !e.amount,
     )
   ) {
@@ -53,7 +53,7 @@ if (invalid.length) {
 }
 const pending = [...catalog].filter(([id]) => !Object.hasOwn(presets, id));
 console.log(
-  'Настроено вручную',
+  'Записей с индивидуальными настройками',
   catalog.size - pending.length,
   'из',
   catalog.size,

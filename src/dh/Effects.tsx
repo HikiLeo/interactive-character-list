@@ -1,3 +1,4 @@
+import { actionCost, type ActionResource } from './action-cost';
 import { Damage } from './Damage';
 import { Changes } from './Totals';
 import { resetCounters } from './rest';
@@ -235,25 +236,54 @@ export function Actions({
   combo,
   dimLight,
   toggleLight,
+  spend,
+  modes,
+  endMode,
 }: {
   active: Source[];
   result: ReturnType<typeof calculate>;
-  roll: (trait: string) => void;
+  roll: (trait: string, bonus: number) => void;
   count: (source: Source, value: number) => void;
   rest: (event: Parameters<typeof resetCounters>[1]) => void;
   combo: number;
   dimLight: boolean;
   toggleLight: () => void;
+  spend: (
+    resource: ActionResource,
+    amount?: number,
+    tracked?: Source,
+    action?: NonNullable<Source['actions']>[number],
+    source?: Source,
+  ) => void;
+  modes: Record<string, string>;
+  endMode: (id?: string) => void;
 }) {
   const [tag, pick] = useState('Атака');
   const [selected, select] = useState('');
   const [close, set] = useState(false);
   const { values: v, lines } = result;
-  const weapons = active.flatMap((s) => (s.weapon ? [s.weapon] : []));
+  const weapons = active.flatMap((s) =>
+    s.weapon && (s.weapon.id !== 'ego-blade' || Number(v.Влияние || 0) <= 0)
+      ? [s.weapon]
+      : [],
+  );
   const weapon = weapons.find((w) => w.id === selected) ?? weapons[0];
   const nearby = weapon ? weapon.range === 'Вплотную' : close;
+  const weaponSource = weapon
+    ? 'gear/' + weapon.id.replace(/^(alternate|divine)\//, '')
+    : '';
+  const weaponBonus = (target: string) =>
+    lines
+      .filter((l) => l.id === weaponSource && l.target === target)
+      .reduce((sum, l) => sum + l.value, 0);
+  const attackBonus = Number(v.Атака || 0) + weaponBonus('Атака этим оружием');
   const damage =
-    Number(v.Урон || 0) + (nearby ? Number(v['Урон вплотную'] || 0) : 0);
+    Number(v.Урон || 0) +
+    weaponBonus('Урон этим оружием') +
+    (nearby ? Number(v['Урон вплотную'] || 0) : 0) +
+    (nearby && weapon?.slot === 'main'
+      ? Number(v['Урон основного оружия вплотную'] || 0)
+      : 0);
   const filters = [
     ...new Set([...tags, ...active.flatMap((s) => s.tags), 'Без тегов', 'Все']),
   ];
@@ -288,6 +318,11 @@ export function Actions({
           ))}
         </div>
       </details>
+      {Object.keys(modes).length > 0 && (
+        <button onClick={() => endMode()}>
+          Завершить все формы и временные эффекты
+        </button>
+      )}
       <button aria-pressed={dimLight} onClick={toggleLight}>
         Полумрак или темнота
       </button>
@@ -321,9 +356,22 @@ export function Actions({
             Урон {weapon?.damage} {signed(damage)} · Мастерство {v.Мастерство}
           </strong>
           {weapon?.trait && (
-            <button className="gold" onClick={() => roll(weapon.trait)}>
+            <button
+              className="gold"
+              disabled={
+                weapon.id === 'linked/ribbet' &&
+                Number(v.Стресс || 0) >= Number(v['Стресс макс.'] || 0)
+              }
+              onClick={() => {
+                if (weapon.id === 'linked/ribbet') {
+                  if (!confirm('Отметить 1 Стресс за атаку языком?')) return;
+                  spend('Стресс');
+                }
+                roll(weapon.trait, attackBonus);
+              }}
+            >
               Атака · {weapon.trait}{' '}
-              {signed(Number(v[weapon.trait] || 0) + Number(v.Атака || 0))}
+              {signed(Number(v[weapon.trait] || 0) + attackBonus)}
             </button>
           )}
           {
@@ -335,6 +383,7 @@ export function Actions({
                 Number(v.Мастерство) + Number(v['Мастерство урона'] || 0)
               }
               feature={weapon?.feature}
+              extraD4={nearby ? Number(v['Доп. d4 вплотную'] || 0) : 0}
               combo={nearby ? combo : 0}
             />
           }
@@ -346,6 +395,10 @@ export function Actions({
           <p key={i}>
             {l.target} {signed(l.value)} · {l.source}
             {l.target === 'Урон вплотную' && !nearby ? ' (вне дистанции)' : ''}
+            {l.target === 'Урон основного оружия вплотную' &&
+            (!nearby || weapon?.slot !== 'main')
+              ? ' (не применяется к выбранной атаке)'
+              : ''}
           </p>
         ))}
       </details>
@@ -358,6 +411,55 @@ export function Actions({
         <details className="reserve" key={s.id}>
           <summary>{s.title}</summary>
           <article>{s.body || 'Нет описания'}</article>
+          {modes[s.id] && (
+            <button onClick={() => endMode(s.id)}>Завершить эффект</button>
+          )}
+          {s.linkedItems?.map((item) => (
+            <small key={item}>Связанный предмет · {item}</small>
+          ))}
+          {s.actions?.map((action) => (
+            <div className="stack" key={action.label}>
+              <small>{action.instruction}</small>
+              <button
+                disabled={
+                  Boolean(
+                    action.track &&
+                    s.counter &&
+                    s.counter.value >= s.counter.max,
+                  ) ||
+                  actionCost(v, v, action.cost, action.amount ?? 1) ===
+                    undefined
+                }
+                onClick={() => {
+                  if (
+                    confirm(
+                      action.label +
+                        (action.cost === 'Надежда'
+                          ? '? Потратить Надежду (' +
+                            (action.amount ?? 1) +
+                            ').'
+                          : '? Отметить ячейки (' +
+                            (action.amount ?? 1) +
+                            ').'),
+                    )
+                  )
+                    spend(
+                      action.cost,
+                      action.amount,
+                      action.track ? s : undefined,
+                      action,
+                      s,
+                    );
+                }}
+              >
+                {action.label} · {action.cost}{' '}
+                {action.cost === 'Надежда' || action.cost === 'Здоровье'
+                  ? '−'
+                  : '+'}
+                {action.amount ?? 1}
+              </button>
+            </div>
+          ))}
           {s.counter && (
             <div className="row">
               <button

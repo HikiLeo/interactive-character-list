@@ -66,6 +66,7 @@ export function Transfer({
         advances,
         startLevel,
         dimLight,
+        modes,
       } = format.parse(JSON.parse(await file.text()));
       const available = new Set([...custom, ...snapshots].map((c) => c.id));
       if (
@@ -78,6 +79,7 @@ export function Transfer({
         advances,
         startLevel,
         dimLight,
+        modes,
         gear,
         id: crypto.randomUUID(),
         name,
