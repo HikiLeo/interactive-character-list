@@ -1,6 +1,7 @@
 import { Progress } from './Progress';
 import { Actions } from './Effects';
-import { calculate, sources, migrate } from './rules';
+import { calculate, sources, migrate, rankOf } from './rules';
+import { Totals, StatField } from './Totals';
 import { useEffect, useState, useRef } from 'react';
 import {
   Heart,
@@ -89,11 +90,9 @@ function Fields({
   section,
   cards,
   derived,
-  totals,
 }: Editor & {
   section: keyof typeof sections;
   cards: Card[];
-  totals: Record<string, string>;
   derived: Record<string, string>;
 }) {
   return (
@@ -139,13 +138,17 @@ function Fields({
               />
             </label>
           );
-        if (k in derived)
+        if (section === 'Параметры' || k.startsWith('Бонус '))
           return (
-            <label key={k}>
-              {k}
-              <input readOnly value={totals[k]} />
-              <small>Из доспехов</small>
-            </label>
+            <StatField
+              key={k}
+              name={k}
+              base={hero.values[k] ?? ''}
+              armor={derived[k]}
+              onChange={(value) =>
+                update({ values: { ...hero.values, [k]: value } })
+              }
+            />
           );
         const long = [
           'Состояния',
@@ -168,9 +171,6 @@ function Fields({
         return (
           <label key={k} className={long ? 'wide' : ''}>
             {k}
-            {totals[k] !== props.value && totals[k] != null && (
-              <small>Итого {totals[k]} · ниже база</small>
-            )}
             {long ? (
               <textarea rows={4} {...props} />
             ) : (
@@ -399,7 +399,8 @@ export default function Sheet() {
             <span>
               {hero.name || 'Имя персонажа'}
               <small>
-                {role || 'Daggerheart'} · Ур. {v.Уровень}
+                <span>{role || 'Daggerheart'}</span> · Ур. {v.Уровень} · Ранг{' '}
+                {rankOf(Number(v.Уровень))}
               </small>
             </span>
             <UserRound />
@@ -419,60 +420,61 @@ export default function Sheet() {
               </button>
             </div>
             <div className="content">
-              {panel === 'Прокачка' ? (
-                <Progress {...editor} cards={cards} />
-              ) : panel === 'Действия' ? (
-                <Actions
-                  active={active}
-                  result={result}
-                  roll={(t) => {
-                    aim(true);
-                    pick(t);
-                    open('Бросок');
-                  }}
-                />
-              ) : panel === 'Карты' ? (
-                <Cards {...editor} {...catalog} cards={cards} />
-              ) : panel === 'Персонажи' ? (
-                <>
-                  <Transfer
-                    hero={{ ...hero, gear }}
+              <Totals.Provider value={result}>
+                {panel === 'Прокачка' ? (
+                  <Progress {...editor} cards={cards} />
+                ) : panel === 'Действия' ? (
+                  <Actions
+                    active={active}
+                    result={result}
+                    roll={(t) => {
+                      aim(true);
+                      pick(t);
+                      open('Бросок');
+                    }}
+                  />
+                ) : panel === 'Карты' ? (
+                  <Cards {...editor} {...catalog} cards={cards} />
+                ) : panel === 'Персонажи' ? (
+                  <>
+                    <Transfer
+                      hero={{ ...hero, gear }}
+                      cards={cards}
+                      choose={(h) => {
+                        commit(migrate(h));
+                        open('Персонаж');
+                      }}
+                    />
+                    <Roster
+                      current={hero.id}
+                      choose={(h) => {
+                        commit(migrate(h));
+                        open('Персонаж');
+                      }}
+                    />
+                  </>
+                ) : panel === 'Снаряжение' ? (
+                  <Equipment
+                    {...editor}
+                    gear={gear}
+                    {...equipment}
+                    refresh={() => reload((n) => n + 1)}
+                  />
+                ) : panel === 'Бросок' ? (
+                  <Roller
+                    attack={attack}
+                    hero={{ ...hero, values: v }}
+                    start={trait}
+                  />
+                ) : (
+                  <Fields
+                    {...editor}
                     cards={cards}
-                    choose={(h) => {
-                      commit(migrate(h));
-                      open('Персонаж');
-                    }}
+                    derived={derived}
+                    section={panel}
                   />
-                  <Roster
-                    current={hero.id}
-                    choose={(h) => {
-                      commit(migrate(h));
-                      open('Персонаж');
-                    }}
-                  />
-                </>
-              ) : panel === 'Снаряжение' ? (
-                <Equipment
-                  {...editor}
-                  gear={gear}
-                  {...equipment}
-                  refresh={() => reload((n) => n + 1)}
-                />
-              ) : panel === 'Бросок' ? (
-                <Roller
-                  attack={attack}
-                  hero={{ ...hero, values: v }}
-                  start={trait}
-                />
-              ) : (
-                <Fields
-                  {...editor}
-                  cards={cards}
-                  derived={derived}
-                  totals={v}
-                  section={panel}
-                />
-              )}
+                )}
+              </Totals.Provider>
             </div>
           </section>
         ) : (

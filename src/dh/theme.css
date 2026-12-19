@@ -513,3 +513,58 @@
     min-height: 36px;
   }
 }
+.identity small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.identity small span {
+  min-width: 0;
+}
+.identity small {
+  white-space: nowrap;
+}
+.stat-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  background: #182b34;
+  padding: 8px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.stat-field > div,
+.effect-line,
+.stat-field label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 14px;
+}
+.stat-field output,
+.changes strong {
+  font-size: 20px;
+  color: var(--gold);
+  font-weight: 700;
+}
+.dh .stat-field input {
+  width: 60%;
+  margin: 0;
+  padding: 7px;
+}
+.changes {
+  border-left: 2px solid var(--gold);
+  padding-left: 10px;
+}
+@media (max-width: 365px) {
+  .identity small {
+    font-size: 12px;
+  }
+  .top .identity > svg {
+    display: none;
+  }
+  .stat-field > div {
+    font-size: 12px;
+  }
+}

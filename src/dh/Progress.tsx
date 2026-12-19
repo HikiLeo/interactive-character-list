@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { traits, type Editor } from './model';
 import { Choice } from './Choice';
 import { EffectInput } from './Effects';
-import { plus, type Advance } from './rules';
+import { plus, rankOf, type Advance } from './rules';
+import { Changes } from './Totals';
 import type { Card } from './catalog';
-const rankOf = (level: number) =>
-  level >= 8 ? 4 : level >= 5 ? 3 : level >= 2 ? 2 : 1;
 const boosts = [
   'Две характеристики',
   'Здоровье макс.',
@@ -181,6 +180,7 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
       <strong>
         Уровень {level} · Ранг {rank} · Очки {left} / {level === 1 ? 0 : 2}
       </strong>
+      {last && <Changes id={'advance/' + (log.length - 1)} />}
       {level === 1 ? (
         <small>
           На новом уровне вы получите два выбора, карту домена и при смене ранга

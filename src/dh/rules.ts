@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { traits, resources, combat, type Hero } from './model.ts';
 import type { Card } from './catalog';
 import type { Item } from './gear';
+export const rankOf = (level: number) =>
+  level >= 8 ? 4 : level >= 5 ? 3 : level >= 2 ? 2 : 1;
 
 const effect = z.object({
   target: z.string(),
@@ -133,7 +135,8 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
 }
 export function calculate(base: Hero['values'], active: Source[]) {
   const values = { ...base };
-  const lines: { source: string; target: string; value: number }[] = [];
+  const lines: { id: string; source: string; target: string; value: number }[] =
+    [];
   // Characteristics are resolved first. Their modifiers use raw values to avoid cycles.
   for (const phase of [true, false]) {
     const snapshot = { ...values };
@@ -142,7 +145,7 @@ export function calculate(base: Hero['values'], active: Source[]) {
         if (!targets.includes(e.target) || traits.includes(e.target) !== phase)
           continue;
         const value = e.amount * (e.scale ? Number(snapshot[e.scale] || 0) : 1);
-        lines.push({ source: s.title, target: e.target, value });
+        lines.push({ id: s.id, source: s.title, target: e.target, value });
         values[e.target] = String(Number(values[e.target] || 0) + value);
       }
   }

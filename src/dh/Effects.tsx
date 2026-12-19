@@ -1,4 +1,5 @@
 import { Damage } from './Damage';
+import { Changes } from './Totals';
 import { useState } from 'react';
 import { Choice } from './Choice';
 import { traits, type Editor } from './model';
@@ -83,7 +84,18 @@ export function Effects({
         Бонусы и теги · {data.effects.length} / {data.tags.length}
       </summary>
       <div className="stack">
-        <small>Действуют только в игре или при экипировке</small>
+        <small>
+          {item
+            ? item.active
+              ? 'Экипировано'
+              : 'Бонусы выключены · экипируйте предмет'
+            : !hero.cards.includes(id)
+              ? 'Бонусы выключены · добавьте карту герою'
+              : hero.vault.includes(id)
+                ? 'Бонусы выключены · верните карту в игру'
+                : 'Карта в игре'}
+        </small>
+        <Changes id={id} />
         <div className="chips">
           {[...all].map((t) => (
             <button
@@ -96,14 +108,19 @@ export function Effects({
           ))}
         </div>
         {data.effects.map((e, i) => (
-          <button
-            key={i}
-            onClick={() =>
-              save({ effects: data.effects.filter((_, j) => j !== i) })
-            }
-          >
-            {e.target} {signed(e.amount)} {e.scale && '× ' + e.scale}　×
-          </button>
+          <div key={i} className="effect-line">
+            <span>
+              {e.target} {signed(e.amount)} {e.scale && '× ' + e.scale}
+            </span>
+            <button
+              aria-label={'Удалить бонус ' + e.target}
+              onClick={() =>
+                save({ effects: data.effects.filter((_, j) => j !== i) })
+              }
+            >
+              ×
+            </button>
+          </div>
         ))}
         <EffectInput add={(e) => save({ effects: [...data.effects, e] })} />
         <div className="row">

@@ -59,3 +59,40 @@ test('Legacy trait and proficiency values survive migration', () => {
   assert.equal(h.gear[0].trait, 'Проворность');
   assert.deepEqual(migrate(h), h);
 });
+import { rankOf, targets } from '../src/dh/rules.ts';
+test('Header and advancement use the same four ranks', () => {
+  assert.deepEqual(
+    Array.from({ length: 10 }, (_, i) => rankOf(i + 1)),
+    [1, 2, 2, 2, 3, 3, 3, 4, 4, 4],
+  );
+});
+test('All numeric targets stack across advancement and cards, including cancelling penalties', () => {
+  const h = fresh();
+  h.cards = ['card'];
+  h.rules = { card: { tags: [], effects: targets.map((k) => plus(k, 2)) } };
+  h.advances = [
+    {
+      name: 'Уклонение',
+      level: 2,
+      rank: 2,
+      cost: 1,
+      choices: [],
+      effects: [plus('Уклонение')],
+    },
+  ];
+  const run = () => calculate(h.values, sources(h, [{ id: 'card' }], []));
+  for (const k of targets)
+    assert.equal(
+      +run().values[k],
+      Number(h.values[k] || 0) + (k === 'Уклонение' ? 3 : 2),
+      k,
+    );
+  h.rules.card.effects = [plus('Уклонение', -1)];
+  assert.equal(run().values.Уклонение, '10');
+  assert.deepEqual(
+    run().lines.map((l) => l.value),
+    [-1, 1],
+  );
+  h.vault = ['card'];
+  assert.equal(run().values.Уклонение, '11');
+});
