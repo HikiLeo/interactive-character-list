@@ -3,20 +3,32 @@ import { useState } from 'react';
 import { blank, equip, slots, type Item, type Slot } from './gear';
 import { GearForm, ranks } from './GearForm';
 import { Choice } from './Choice';
-import type { Editor } from './model';
+import { traits, type Editor } from './model';
 function summary(x: Item) {
   return x.slot === 'armor'
     ? 'Пороги ' + x.major + ' / ' + x.severe + ' · Броня ' + x.score
     : [x.damage, x.type, x.trait, x.range, x.grip].filter(Boolean).join(' · ');
 }
-function Details({ x, level }: { x: Item; level: number }) {
+function Details({
+  x,
+  level,
+  classWeapon = false,
+}: {
+  x: Item;
+  level: number;
+  classWeapon?: boolean;
+}) {
   return (
     <article className="gear-detail">
       <CatalogImage src={x.image} />
-      <small>
-        {x.custom ? 'Свой предмет' : 'ru.daggerheart.su'}{' '}
-        {x.tier && '· Ранг ' + x.tier}
-      </small>
+      {classWeapon ? (
+        <small>Оружие класса · {x.active ? 'Экипировано' : 'Не экипировано'}</small>
+      ) : (
+        <small>
+          {x.custom ? 'Свой предмет' : 'ru.daggerheart.su'}{' '}
+          {x.tier && '· Ранг ' + x.tier}
+        </small>
+      )}
       <h2>{x.title}</h2>
       {x.slot === 'armor' ? (
         <>
@@ -45,11 +57,13 @@ export function Equipment({
   update,
   items,
   gear,
+  classWeapon,
   status,
   refresh,
 }: Editor & {
   items: Item[];
   gear: Item[];
+  classWeapon?: Item;
   status: string;
   refresh: () => void;
 }) {
@@ -62,6 +76,7 @@ export function Equipment({
   const [selected, select] = useState<string>();
   const owned = gear.filter((x) => x.slot === slot);
   const current = owned.find((x) => x.active);
+  const strike = slot === 'main' ? classWeapon : undefined;
   const reserve = owned.filter((x) => !x.active);
   const focus =
     gear.find((x) => x.id === selected) ?? items.find((x) => x.id === selected);
@@ -256,12 +271,28 @@ export function Equipment({
                 <button onClick={() => apply(current, false)}>Снять</button>
               </div>
             </>
-          ) : (
+          ) : !strike?.active ? (
             <p>
               {slot === 'off' && two
                 ? 'Обе руки заняты · ' + two.title
                 : 'Не экипировано'}
             </p>
+          ) : null}
+          {strike && (
+            <>
+              <Details x={strike} level={level} classWeapon />
+              <Choice
+                label="Характеристика удара бойца"
+                value={strike.trait}
+                options={traits}
+                empty=""
+                onChange={(trait) =>
+                  update({
+                    values: { ...hero.values, 'Характеристика удара бойца': trait },
+                  })
+                }
+              />
+            </>
           )}
           <details className="reserve" key={slot}>
             <summary>Запас · {reserve.length}</summary>

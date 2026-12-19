@@ -1,6 +1,7 @@
-import { actionCost } from './action-cost';
+import { actionCost, recoverResource } from './action-cost';
 import { Progress } from './Progress';
 import { Creation } from './Creation';
+import { expire, running } from './abilities';
 import { Actions } from './Effects';
 import { resetCounters } from './rest';
 import {
@@ -10,6 +11,8 @@ import {
   rankOf,
   comboDie,
   isFighter,
+  fighterStrike,
+  counterRule,
 } from './rules';
 import { Totals, StatField } from './Totals';
 import { useEffect, useState, useRef } from 'react';
@@ -226,7 +229,10 @@ function Meters({ hero, update, values }: Editor & { values: Hero['values'] }) {
               </b>
               <button
                 aria-label={k + ' +'}
-                disabled={n >= max}
+                disabled={
+                  n >= max ||
+                  (k === 'Броня' && Number(values['Блокировка брони'] || 0) > 0)
+                }
                 onClick={() => change(1)}
               >
                 <Plus />
@@ -245,14 +251,31 @@ function Roller({
   hero,
   start,
   attack,
+  advantage,
+  custom,
+  repeatableAdvantage,
+  prepareRoll,
 }: {
   hero: Hero;
   start: string;
   attack: boolean;
+  advantage: boolean;
+  custom: string[];
+  repeatableAdvantage: boolean;
+  prepareRoll: (useAdvantage: boolean) => void;
 }) {
   const [trait, pick] = useState(start);
-  const [bonus, adjust] = useState(attack ? hero.values.Атака || '0' : '');
+  const [manual, adjust] = useState<string>();
+  const bonus = manual ?? (attack ? hero.values.Атака || '0' : '');
   const [result, set] = useState('');
+  const [usedAdvantage, setUsedAdvantage] = useState(false);
+  const edge =
+    Number(
+      repeatableAdvantage ||
+        (advantage && !usedAdvantage) ||
+        custom.includes('Преимущество'),
+    ) - Number(custom.includes('Помеха'));
+  const [spell, setSpell] = useState(false);
   return (
     <>
       <div className="row">
@@ -268,13 +291,51 @@ function Roller({
           onChange={(e) => adjust(e.target.value)}
         />
       </div>
+      <small>
+        2d12 {edge > 0 ? '+ d6' : edge < 0 ? '− d6' : ''} · {trait}{' '}
+        {hero.values[trait] || 0} · Бонус {bonus || 0}{' '}
+        {spell
+          ? ' · Заклинание ' + (hero.values['Бросок заклинания'] || 0)
+          : ''}{' '}
+        {Number(hero.values['Кость гибридной формы'])
+          ? ' + d' + hero.values['Кость гибридной формы']
+          : ''}
+      </small>
+      <button
+        onClick={() => {
+          const used = advantage && !usedAdvantage;
+          prepareRoll(used);
+          if (used) setUsedAdvantage(true);
+          set('Бросок выполнен вручную');
+        }}
+      >
+        Бросил вручную
+      </button>
+      {!attack && (
+        <button aria-pressed={spell} onClick={() => setSpell(!spell)}>
+          Бросок заклинания
+        </button>
+      )}
       <button
         className="gold"
         onClick={() => {
           const die = () => 1 + Math.floor(Math.random() * 12);
+          const preparedAdvantage = advantage && !usedAdvantage;
+          const advantageDie = edge * (1 + Math.floor(Math.random() * 6));
+          if (preparedAdvantage) setUsedAdvantage(true);
+          prepareRoll(preparedAdvantage);
           const a = die(),
             b = die(),
-            mod = Number(hero.values[trait] || 0) + Number(bonus);
+            hybrid = Number(hero.values['Кость гибридной формы'] || 0),
+            extra = hybrid ? 1 + Math.floor(Math.random() * hybrid) : 0,
+            mod =
+              Number(hero.values[trait] || 0) +
+              Number(bonus) +
+              extra +
+              advantageDie +
+              (!attack && spell
+                ? Number(hero.values['Бросок заклинания'] || 0)
+                : 0);
           set(
             trait +
               ' · ' +
@@ -290,7 +351,11 @@ function Roller({
               '  /  Страх ' +
               b +
               '  /  Бонус ' +
-              mod,
+              mod +
+              (advantageDie
+                ? (edge > 0 ? ' · Преимущество +' : ' · Помеха ') + advantageDie
+                : '') +
+              (hybrid ? ' · Гибридная форма ' + extra + '/' + hybrid : ''),
           );
         }}
       >
@@ -379,6 +444,24 @@ export default function Sheet() {
       </div>
     );
   function commit(next: Hero) {
+    if (
+      Object.values(next.rules ?? {}).some((r) =>
+        r.abilities?.some((a) => a.active),
+      )
+    ) {
+      next = {
+        ...next,
+        rules: expire(
+          next.rules,
+          'inactive',
+          sources(
+            next,
+            resolveCards(next, catalog.cards),
+            inventory(next, equipment.items),
+          ),
+        ),
+      };
+    }
     set(next);
     const seq = ++revision.current;
     void save(next)
@@ -470,17 +553,23 @@ export default function Sheet() {
                   <Progress {...editor} cards={cards} />
                 ) : panel === 'Действия' ? (
                   <Actions
+                    editor={editor}
                     active={active}
                     result={result}
                     combo={isFighter(hero, cards) ? comboDie(hero.advances) : 0}
                     dimLight={!!hero.dimLight}
                     modes={hero.modes ?? {}}
-                    endMode={(id) => {
+                    endMode={(id, ids, event) => {
                       const modes = { ...hero.modes };
-                      if (id) delete modes[id];
-                      editor.update({ modes: id ? modes : {} });
+                      for (const key of ids ?? (id ? [id] : Object.keys(modes)))
+                        delete modes[key];
+                      editor.update({
+                        modes,
+                        rules: event ? expire(hero.rules, event) : hero.rules,
+                      });
                     }}
                     spend={(resource, amount = 1, tracked, action, source) => {
+                      if (action?.amountLabel && amount < 1) return;
                       const next = actionCost(hero.values, v, resource, amount);
                       if (
                         tracked?.counter &&
@@ -488,54 +577,49 @@ export default function Sheet() {
                       )
                         return;
                       if (next !== undefined) {
-                        const values = {
+                        const trackedRule = tracked?.counter
+                          ? counterRule(tracked, tracked.counter.value + 1)
+                          : undefined;
+                        const paid = {
                           ...hero.values,
                           [resource]: String(next),
                         };
-                        if (action?.recover) {
-                          const {
-                            resource: target,
-                            amount,
-                            die,
-                          } = action.recover;
-                          const delta = die
-                            ? 1 + Math.floor(Math.random() * amount)
-                            : amount;
-                          const current = Number(values[target] || 0);
-                          values[target] = String(
-                            ['Здоровье', 'Надежда'].includes(target)
-                              ? Math.min(
-                                  Number(v[target + ' макс.'] || 0),
-                                  current + delta,
-                                )
-                              : Math.max(0, current - delta),
-                          );
-                        }
+                        const values = action?.recover
+                          ? recoverResource(
+                              paid,
+                              v,
+                              {
+                                ...action.recover,
+                                amount: action.recover.perCost
+                                  ? amount * action.recover.amount
+                                  : action.recover.amount,
+                              },
+                              (sides) => 1 + Math.floor(Math.random() * sides),
+                            )
+                          : paid;
                         editor.update({
+                          ...(action?.store && source
+                            ? {
+                                vault: [...new Set([...hero.vault, source.id])],
+                              }
+                            : {}),
                           ...(action?.mode && source
                             ? {
                                 modes: {
                                   ...hero.modes,
-                                  [source.id]: action.mode,
+                                  [source.id]:
+                                    action.mode === 'rage' &&
+                                    hero.modes?.[source.id] === 'rage'
+                                      ? 'rage2'
+                                      : action.mode,
                                 },
                               }
                             : {}),
-                          ...(tracked?.counter
+                          ...(tracked && trackedRule
                             ? {
                                 rules: {
                                   ...hero.rules,
-                                  [tracked.id]: {
-                                    tags: tracked.tags,
-                                    effects:
-                                      hero.rules?.[tracked.id]?.effects ??
-                                      tracked.effects,
-                                    actions: tracked.actions,
-                                    linkedItems: tracked.linkedItems,
-                                    counter: {
-                                      ...tracked.counter,
-                                      value: tracked.counter.value + 1,
-                                    },
-                                  },
+                                  [tracked.id]: trackedRule,
                                 },
                               }
                             : {}),
@@ -548,7 +632,10 @@ export default function Sheet() {
                     }
                     rest={(event) =>
                       editor.update({
-                        rules: resetCounters(hero.rules ?? {}, event),
+                        rules: expire(
+                          resetCounters(hero.rules ?? {}, event),
+                          event,
+                        ),
                         modes: {},
                         values:
                           event !== 'session' &&
@@ -581,22 +668,17 @@ export default function Sheet() {
                       })
                     }
                     count={(s, value) => {
-                      if (s.counter)
+                      const rule = counterRule(s, value);
+                      if (rule)
                         editor.update({
                           rules: {
                             ...hero.rules,
-                            [s.id]: {
-                              tags: s.tags,
-                              effects: hero.rules?.[s.id]?.effects ?? s.effects,
-                              counter: { ...s.counter, value },
-                              actions: s.actions,
-                              linkedItems: s.linkedItems,
-                            },
+                            [s.id]: rule,
                           },
                         });
                     }}
                     roll={(t, bonus) => {
-                      setAttackBonus(bonus);
+                      setAttackBonus(bonus - Number(v.Атака || 0));
                       aim(true);
                       pick(t);
                       open('Бросок');
@@ -627,15 +709,70 @@ export default function Sheet() {
                   <Equipment
                     {...editor}
                     gear={gear}
+                    classWeapon={fighterStrike(hero, cards, gear)}
                     {...equipment}
                     refresh={() => reload((n) => n + 1)}
                   />
                 ) : panel === 'Бросок' ? (
                   <Roller
+                    custom={running(active)
+                      .filter((a) => attack || a.duration !== 'До конца атаки')
+                      .flatMap((a) => a.parts.map((p) => p.kind))}
+                    repeatableAdvantage={
+                      attack &&
+                      !!hero.dimLight &&
+                      active.some(
+                        (source) => source.id === 'domain-card/shadowhunter',
+                      )
+                    }
+                    advantage={active.some(
+                      (s) =>
+                        (s.id === 'domain-card/inevitable' &&
+                          hero.modes?.[s.id] === 'inevitable') ||
+                        (s.id === 'domain-card/reckless' &&
+                          attack &&
+                          hero.modes?.[s.id] === 'reckless'),
+                    )}
+                    prepareRoll={(useAdvantage) => {
+                      const forceId = 'domain-card/force-of-nature';
+                      const force =
+                        hero.modes?.[forceId] === 'force' &&
+                        active.some((source) => source.id === forceId);
+                      if (
+                        !force &&
+                        !useAdvantage &&
+                        !running(active).some((a) => a.duration === 'До броска')
+                      )
+                        return;
+
+                      const modes = { ...hero.modes };
+                      if (useAdvantage) {
+                        if (attack) delete modes['domain-card/reckless'];
+                        delete modes['domain-card/inevitable'];
+                      }
+                      const hope = force
+                        ? actionCost(hero.values, v, 'Надежда', 1)
+                        : undefined;
+                      if (force && hope === undefined) delete modes[forceId];
+                      editor.update({
+                        modes,
+                        rules: expire(hero.rules, 'До броска'),
+                        ...(hope !== undefined
+                          ? {
+                              values: { ...hero.values, Надежда: String(hope) },
+                            }
+                          : {}),
+                      });
+                    }}
                     attack={attack}
                     hero={{
                       ...hero,
-                      values: { ...v, Атака: String(selectedAttackBonus) },
+                      values: {
+                        ...v,
+                        Атака: String(
+                          selectedAttackBonus + Number(v.Атака || 0),
+                        ),
+                      },
                     }}
                     start={trait}
                   />

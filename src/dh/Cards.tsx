@@ -69,6 +69,11 @@ export function Cards({
     const owned = hero.cards.includes(id);
     const stored = hero.vault.includes(id);
     const without = hero.vault.filter((x) => x !== id);
+    function updatePlacement(patch: Partial<Editor['hero']>) {
+      const modes = { ...hero.modes };
+      delete modes[id];
+      update({ ...patch, modes });
+    }
     return (
       <>
         <div className="row">
@@ -80,7 +85,7 @@ export function Cards({
             <>
               <button
                 onClick={() => {
-                  update({ vault: stored ? without : [...without, id] });
+                  updatePlacement({ vault: stored ? without : [...without, id] });
                   switchTo(stored ? 'В игре' : 'Запас');
                 }}
               >
@@ -89,7 +94,7 @@ export function Cards({
               <button
                 onClick={() => {
                   if (confirm('Убрать карту «' + title + '»?')) {
-                    update({
+                    updatePlacement({
                       cards: hero.cards.filter((x) => x !== id),
                       vault: without,
                     });

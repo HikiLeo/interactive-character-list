@@ -1,3 +1,4 @@
+import { ability, eligible, running } from './abilities.ts';
 import { z } from 'zod';
 import { traits, resources, combat, type Hero } from './model.ts';
 import type { Card } from './catalog';
@@ -30,16 +31,23 @@ const effect = z.object({
       'full-stress',
       'dim-light',
       'full-armor',
+      'hope-two',
       'mode-earth',
       'mode-air',
       'mode-fire',
       'mode-water',
       'mode-hybrid',
       'mode-relentless',
+      'mode-focus',
+      'mode-frenzy',
+      'mode-surge',
+      'mode-force',
     ])
     .optional(),
 });
 export const config = z.object({
+  abilities: z.array(ability).optional(),
+  handDomain: z.string().optional(),
   linkedItems: z.array(z.string()).optional(),
   actions: z
     .array(
@@ -47,16 +55,36 @@ export const config = z.object({
         label: z.string(),
         instruction: z.string(),
         cost: z.enum(['Броня', 'Стресс', 'Надежда', 'Здоровье']),
-        amount: z.number().int().min(1).max(9).optional(),
+        amount: z.number().int().min(0).max(9).optional(),
+        amountLabel: z.string().optional(),
         track: z.boolean().optional(),
+        store: z.boolean().optional(),
+        requiresMode: z.string().optional(),
         mode: z
-          .enum(['earth', 'air', 'fire', 'water', 'hybrid', 'relentless'])
+          .enum([
+            'earth',
+            'air',
+            'fire',
+            'water',
+            'hybrid',
+            'relentless',
+            'focus',
+            'reckless',
+            'smite',
+            'rage',
+            'frenzy',
+            'surge',
+            'inevitable',
+            'force',
+          ])
           .optional(),
         recover: z
           .object({
             resource: z.enum(['Здоровье', 'Стресс', 'Броня', 'Надежда']),
             amount: z.number().int().positive(),
+            perCost: z.boolean().optional(),
             die: z.boolean().optional(),
+            hopeIfClean: z.boolean().optional(),
           })
           .optional(),
       }),
@@ -98,7 +126,22 @@ export type Source = Rule & {
   body: string;
   weapon?: Item;
   base?: Record<string, string>;
+  rule?: Rule;
 };
+export function counterRule(source: Source, value: number): Rule | undefined {
+  if (!source.counter) return;
+  const { tags, effects, actions, linkedItems, abilities, handDomain } =
+    source.rule ?? source;
+  return {
+    tags,
+    effects,
+    actions,
+    linkedItems,
+    abilities,
+    handDomain,
+    counter: { ...source.counter, value },
+  };
+}
 export const tags = [
   'Атака',
   'Защита',
@@ -119,6 +162,9 @@ export const targets = [
   'Урон этим оружием',
   'Доп. d4 вплотную',
   'Мастерство урона',
+  'Бросок заклинания',
+  'Блокировка брони',
+  'Кость гибридной формы',
   ...Array.from({ length: 5 }, (_, i) => 'Бонус ' + (i + 1)),
 ];
 export const plus = (target: string, amount = 1, scale = '') => ({
@@ -190,13 +236,17 @@ export function defaults(id: string, item?: Item, card?: Card): Rule {
     actions: preset?.actions,
     counter: preset?.counter,
     linkedItems: preset?.linkedItems,
+    abilities: preset?.abilities,
+    handDomain: preset?.handDomain,
   };
 }
-export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
-  const rules = hero.rules ?? {};
-  const fighter = isFighter(hero, cards);
-  const unarmed = fighter && !gear.some((x) => x.active && x.slot !== 'armor');
-  const fighterWeapon: Item = {
+export function fighterStrike(
+  hero: Hero,
+  cards: Card[],
+  gear: Item[],
+): Item | undefined {
+  if (!isFighter(hero, cards)) return;
+  return {
     id: 'fighter-strike',
     slot: 'main',
     title: 'Удар бойца',
@@ -210,8 +260,12 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
     severe: '',
     score: '',
     feature: 'Доступен без экипированного оружия',
-    active: true,
+    active: !gear.some((item) => item.active && item.slot !== 'armor'),
   };
+}
+export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
+  const rules = hero.rules ?? {};
+  const fighterWeapon = fighterStrike(hero, cards, gear);
   const levels =
     hero.advances?.filter((x) => x.name === 'Новый уровень').length ?? 0;
   const equipped = (slot: Item['slot']) =>
@@ -236,23 +290,81 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
       .filter(([id]) => hero.cards.includes(id) && !hero.vault.includes(id))
       .map(([, mode]) => mode),
   );
-  const active = (rule: Rule): Rule => ({
+  const active = (rule: Rule): Rule & { rule: Rule } => ({
     ...rule,
+    rule,
+    abilities: rule.abilities?.filter((a) => eligible(a, gear, hero.dimLight)),
+    actions: rule.actions?.filter(
+      (action) => !action.requiresMode || modes.has(action.requiresMode),
+    ),
     effects: rule.effects.filter((e) =>
       e.condition?.startsWith('mode-')
         ? modes.has(e.condition.slice(5))
-        : e.condition === 'unarmored'
-          ? !equipped('armor')
-          : e.condition === 'unarmed'
-            ? !equipped('main') && !equipped('off')
-            : e.condition === 'armored'
-              ? equipped('armor')
-              : e.condition === 'dim-light'
-                ? !!hero.dimLight
-                : true,
+        : e.condition === 'hope-two'
+          ? Number(hero.values.Надежда || 0) >= 2
+          : e.condition === 'unarmored'
+            ? !equipped('armor')
+            : e.condition === 'unarmed'
+              ? !equipped('main') && !equipped('off')
+              : e.condition === 'armored'
+                ? equipped('armor')
+                : e.condition === 'dim-light'
+                  ? !!hero.dimLight
+                  : true,
     ),
   });
-  return [
+  const hand = cards.filter(
+    (c) =>
+      c.kind === 'domain-card' &&
+      hero.cards.includes(c.id) &&
+      !hero.vault.includes(c.id),
+  );
+  function cardRule(card: Card) {
+    const stored = hero.rules?.[card.id];
+    const preset = defaults(card.id, undefined, card);
+    const rule = stored
+      ? { ...stored, abilities: stored.abilities ?? preset.abilities }
+      : preset;
+    if (
+      rule.handDomain &&
+      hand.filter((c) => c.domain === rule.handDomain).length < 4
+    )
+      return {
+        ...rule,
+        effects: [],
+        abilities: [],
+        actions: [],
+        counter: undefined,
+      };
+    return active(rule);
+  }
+  const base: Source[] = [
+    ...(modes.has('hybrid')
+      ? [
+          {
+            id: 'mode/hybrid',
+            title: 'Гибридная форма',
+            body: 'Бонусная кость действия и урона',
+            tags: ['Атака'],
+            effects: [
+              plus(
+                'Кость гибридной формы',
+                hero.cards.includes('subclass/order-of-the-lycan-mastery') &&
+                  !hero.vault.includes('subclass/order-of-the-lycan-mastery')
+                  ? 8
+                  : hero.cards.includes(
+                        'subclass/order-of-the-lycan-specialization',
+                      ) &&
+                      !hero.vault.includes(
+                        'subclass/order-of-the-lycan-specialization',
+                      )
+                    ? 6
+                    : 4,
+              ),
+            ],
+          },
+        ]
+      : []),
     ...(['drakona', 'ribbet'] as const).flatMap((kind) => {
       const id = 'ancestry/' + kind;
       if (!hero.cards.includes(id) || hero.vault.includes(id)) return [];
@@ -262,8 +374,14 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
         ? 'Отметьте 1 Стресс при атаке языком.'
         : 'Выберите элемент дыхания.';
       const weapon: Item = {
-        ...fighterWeapon,
         id: 'linked/' + kind,
+        slot: 'main',
+        tier: '',
+        grip: '',
+        major: '',
+        severe: '',
+        score: '',
+        active: true,
         title,
         feature: body,
         trait: tongue ? 'Искусность' : 'Инстинкт',
@@ -342,7 +460,7 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
             },
           }))
       : []),
-    ...(unarmed
+    ...(fighterWeapon?.active
       ? [
           {
             id: 'gear/fighter-strike',
@@ -387,7 +505,7 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
         id: c.id,
         title: c.title,
         body: c.body,
-        ...active(rules[c.id] ?? defaults(c.id, undefined, c)),
+        ...cardRule(c),
       })),
     ...gear
       .filter((x) => x.active)
@@ -406,6 +524,43 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
       effects: a.effects,
     })),
   ];
+  for (const s of [...base])
+    for (const a of running([s])) {
+      const id = 'custom/' + s.id + '/' + a.id;
+      const effects = a.parts
+        .filter((p) => p.kind === 'Бонус')
+        .map((p) => plus(p.target, p.amount, p.scale));
+      if (effects.length)
+        base.push({ id, title: a.name, body: s.title, tags: [], effects });
+      a.parts.forEach((p, i) => {
+        if (p.kind !== 'Оружие') return;
+        const key = id + '/' + i;
+        base.push({
+          id: key,
+          title: p.text,
+          body: a.name,
+          tags: ['Атака'],
+          effects: [],
+          weapon: {
+            id: key,
+            title: p.text,
+            slot: 'main',
+            tier: '',
+            grip: '',
+            major: '',
+            severe: '',
+            score: '',
+            active: true,
+            feature: a.name,
+            trait: p.trait,
+            range: p.range,
+            damage: p.die,
+            type: 'Физический',
+          },
+        });
+      });
+    }
+  return base;
 }
 export function calculate(base: Hero['values'], active: Source[]) {
   const values = Object.assign(
@@ -437,11 +592,7 @@ export function calculate(base: Hero['values'], active: Source[]) {
     for (const e of s.effects) {
       if (
         e.scale === 'Мастерство' &&
-        (!e.condition?.startsWith('mode-') ||
-          active.some(
-            (source) => source.id === s.id && source.effects.includes(e),
-          )) &&
-        ['Значит. урон', 'Тяж. урон'].includes(e.target)
+        ['Значит. урон', 'Тяж. урон', 'Уклонение'].includes(e.target)
       ) {
         const value = e.amount * Number(values.Мастерство || 0);
         values[e.target] = String(Number(values[e.target] || 0) + value);
@@ -482,6 +633,16 @@ export function calculate(base: Hero['values'], active: Source[]) {
         value: e.amount,
       });
     }
+  if (
+    Number(values.Стресс || 0) >= Number(values['Стресс макс.'] || 0) &&
+    Number(values['Стресс макс.'] || 0) > 0
+  ) {
+    delete values['Кость гибридной формы'];
+    return {
+      values,
+      lines: lines.filter((l) => l.target !== 'Кость гибридной формы'),
+    };
+  }
   return { values, lines };
 }
 export const signed = (n: number) => (n >= 0 ? '+' + n : String(n));

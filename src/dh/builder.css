@@ -1,0 +1,67 @@
+.dh .abilityBox {
+  margin: auto;
+  padding: 0;
+  width: min(96vw, 500px);
+  max-height: 92dvh;
+  background: #10232c;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overscroll-behavior: contain;
+}
+.abilityBox::backdrop {
+  background: #030a10bf;
+}
+.abilityBox form {
+  display: grid;
+  gap: 10px;
+  padding: 0 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.abilityBox :is(header, footer) {
+  position: sticky;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #10232c;
+  padding: 10px 0;
+  z-index: 2;
+  overflow-wrap: anywhere;
+}
+.abilityBox header {
+  top: 0;
+  color: var(--gold);
+}
+.abilityBox footer {
+  bottom: 0;
+  border-top: 1px solid var(--line);
+}
+.abilityBox footer small {
+  max-height: 13dvh;
+  overflow: auto;
+}
+.abilityBox section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.abilityBox .wide {
+  grid-column: 1/-1;
+}
+.abilityBox label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: #c1d6d6;
+  min-width: 0;
+}
+.dh .abilityBox :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+  color: white;
+  padding: 8px;
+}

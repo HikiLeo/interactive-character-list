@@ -1,5 +1,10 @@
-import { actionCost, type ActionResource } from './action-cost';
+import { Builder } from './Builder';
+import { AbilityButtons } from './AbilityButtons';
+import { running } from './abilities';
+import type { ActionResource } from './action-cost';
+import { CardAction } from './CardAction';
 import { Damage } from './Damage';
+import { isWeaponAttack, preparedDamage } from './damage-roll';
 import { Changes } from './Totals';
 import { resetCounters } from './rest';
 import { useState } from 'react';
@@ -83,7 +88,11 @@ export function Effects({
   const [text, set] = useState('');
   const [counterName, nameCounter] = useState('');
   const [counterMax, maxCounter] = useState('1');
-  const data = hero.rules?.[id] ?? defaults(id, item, card);
+  const preset = defaults(id, item, card);
+  const stored = hero.rules?.[id];
+  const data = stored
+    ? { ...stored, abilities: stored.abilities ?? preset.abilities }
+    : preset;
   function save(patch: Partial<Rule>) {
     update({ rules: { ...hero.rules, [id]: { ...data, ...patch } } });
   }
@@ -99,135 +108,143 @@ export function Effects({
     });
   }
   return (
-    <details className="reserve">
-      <summary>
-        Бонусы и теги · {data.effects.length} / {data.tags.length}
-      </summary>
-      <div className="stack">
-        <small>
-          {item
-            ? item.active
-              ? 'Экипировано'
-              : 'Бонусы выключены · экипируйте предмет'
-            : !hero.cards.includes(id)
-              ? 'Бонусы выключены · добавьте карту герою'
-              : hero.vault.includes(id)
-                ? 'Бонусы выключены · верните карту в игру'
-                : 'Карта в игре'}
-        </small>
-        <Changes id={id} />
-        <div className="chips">
-          {[...all].map((t) => (
-            <button
-              key={t}
-              aria-pressed={data.tags.includes(t)}
-              onClick={() => toggle(t)}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-        {data.effects.map((e, i) => (
-          <div key={i} className="effect-line">
-            <span>
-              {e.target} {signed(e.amount)} {e.scale && '× ' + e.scale}
-            </span>
-            <button
-              aria-label={'Удалить бонус ' + e.target}
-              onClick={() =>
-                save({ effects: data.effects.filter((_, j) => j !== i) })
-              }
-            >
-              ×
-            </button>
+    <>
+      <Builder
+        name={item?.title || card?.title || id}
+        list={data.abilities ?? []}
+        save={(abilities) => save({ abilities })}
+      />
+      <details className="reserve">
+        <summary>
+          Бонусы и теги · {data.effects.length} / {data.tags.length}
+        </summary>
+        <div className="stack">
+          <small>
+            {item
+              ? item.active
+                ? 'Экипировано'
+                : 'Бонусы выключены · экипируйте предмет'
+              : !hero.cards.includes(id)
+                ? 'Бонусы выключены · добавьте карту герою'
+                : hero.vault.includes(id)
+                  ? 'Бонусы выключены · верните карту в игру'
+                  : 'Карта в игре'}
+          </small>
+          <Changes id={id} />
+          <div className="chips">
+            {[...all].map((t) => (
+              <button
+                key={t}
+                aria-pressed={data.tags.includes(t)}
+                onClick={() => toggle(t)}
+              >
+                {t}
+              </button>
+            ))}
           </div>
-        ))}
-        <EffectInput add={(e) => save({ effects: [...data.effects, e] })} />
-        {data.counter ? (
-          <>
-            <select
-              aria-label="Сброс счётчика"
-              value={data.counter.reset ?? 'short'}
-              onChange={(e) =>
-                save({
-                  counter: {
-                    ...data.counter!,
-                    reset: e.target.value as 'short' | 'long' | 'session',
-                  },
-                })
-              }
-            >
-              <option value="short">При любом отдыхе</option>
-              <option value="long">При продолжительном отдыхе</option>
-              <option value="session">В начале сессии</option>
-            </select>
-            <button onClick={() => save({ counter: undefined })}>
-              Удалить счётчик · {data.counter.label}
-            </button>
-          </>
-        ) : (
-          <>
-            <div className="row">
-              <input
-                placeholder="Название счётчика"
-                value={counterName}
-                onChange={(e) => nameCounter(e.target.value)}
-              />
-              <input
-                type="number"
-                aria-label="Максимум счётчика"
-                min="1"
-                max="999"
-                value={counterMax}
-                onChange={(e) => maxCounter(e.target.value)}
-              />
+          {data.effects.map((e, i) => (
+            <div key={i} className="effect-line">
+              <span>
+                {e.target} {signed(e.amount)} {e.scale && '× ' + e.scale}
+              </span>
+              <button
+                aria-label={'Удалить бонус ' + e.target}
+                onClick={() =>
+                  save({ effects: data.effects.filter((_, j) => j !== i) })
+                }
+              >
+                ×
+              </button>
             </div>
+          ))}
+          <EffectInput add={(e) => save({ effects: [...data.effects, e] })} />
+          {data.counter ? (
+            <>
+              <select
+                aria-label="Сброс счётчика"
+                value={data.counter.reset ?? 'short'}
+                onChange={(e) =>
+                  save({
+                    counter: {
+                      ...data.counter!,
+                      reset: e.target.value as 'short' | 'long' | 'session',
+                    },
+                  })
+                }
+              >
+                <option value="short">При любом отдыхе</option>
+                <option value="long">При продолжительном отдыхе</option>
+                <option value="session">В начале сессии</option>
+              </select>
+              <button onClick={() => save({ counter: undefined })}>
+                Удалить счётчик · {data.counter.label}
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="row">
+                <input
+                  placeholder="Название счётчика"
+                  value={counterName}
+                  onChange={(e) => nameCounter(e.target.value)}
+                />
+                <input
+                  type="number"
+                  aria-label="Максимум счётчика"
+                  min="1"
+                  max="999"
+                  value={counterMax}
+                  onChange={(e) => maxCounter(e.target.value)}
+                />
+              </div>
+              <button
+                disabled={
+                  !counterName.trim() ||
+                  !Number.isInteger(+counterMax) ||
+                  +counterMax < 1 ||
+                  +counterMax > 999
+                }
+                onClick={() =>
+                  save({
+                    counter: {
+                      label: counterName.trim(),
+                      max: +counterMax,
+                      value: 0,
+                    },
+                  })
+                }
+              >
+                Добавить счётчик
+              </button>
+            </>
+          )}
+          <div className="row">
+            <input
+              placeholder="Свой тег"
+              value={text}
+              maxLength={40}
+              onChange={(e) => set(e.target.value)}
+            />
             <button
               disabled={
-                !counterName.trim() ||
-                !Number.isInteger(+counterMax) ||
-                +counterMax < 1 ||
-                +counterMax > 999
+                !text.trim() ||
+                ['Все', 'Без тегов', ...data.tags].includes(text.trim())
               }
-              onClick={() =>
-                save({
-                  counter: {
-                    label: counterName.trim(),
-                    max: +counterMax,
-                    value: 0,
-                  },
-                })
-              }
+              onClick={() => {
+                toggle(text.trim());
+                set('');
+              }}
             >
-              Добавить счётчик
+              Добавить
             </button>
-          </>
-        )}
-        <div className="row">
-          <input
-            placeholder="Свой тег"
-            value={text}
-            maxLength={40}
-            onChange={(e) => set(e.target.value)}
-          />
-          <button
-            disabled={
-              !text.trim() ||
-              ['Все', 'Без тегов', ...data.tags].includes(text.trim())
-            }
-            onClick={() => {
-              toggle(text.trim());
-              set('');
-            }}
-          >
-            Добавить
-          </button>
+          </div>
         </div>
-      </div>
-    </details>
+      </details>
+    </>
   );
 }
 export function Actions({
+  editor,
   active,
   result,
   roll,
@@ -240,6 +257,7 @@ export function Actions({
   modes,
   endMode,
 }: {
+  editor: Editor;
   active: Source[];
   result: ReturnType<typeof calculate>;
   roll: (trait: string, bonus: number) => void;
@@ -256,11 +274,16 @@ export function Actions({
     source?: Source,
   ) => void;
   modes: Record<string, string>;
-  endMode: (id?: string) => void;
+  endMode: (id?: string, ids?: string[], event?: string) => void;
 }) {
   const [tag, pick] = useState('Атака');
+  const [alternateTrait, setAlternateTrait] = useState('');
+  const [precisionTrait, setPrecisionTrait] = useState('Искусность');
   const [selected, select] = useState('');
   const [close, set] = useState(false);
+  const armed = (id: string) =>
+    active.some((s) => s.id === id) ? modes[id] : undefined;
+
   const { values: v, lines } = result;
   const weapons = active.flatMap((s) =>
     s.weapon && (s.weapon.id !== 'ego-blade' || Number(v.Влияние || 0) <= 0)
@@ -268,6 +291,15 @@ export function Actions({
       : [],
   );
   const weapon = weapons.find((w) => w.id === selected) ?? weapons[0];
+  const prepared = preparedDamage(weapon?.id, armed, Number(v.Сила || 0));
+  const versatile = active.some(
+    (s) => s.id === 'domain-card/versatile-fighter',
+  );
+  const attackTrait =
+    versatile && alternateTrait ? alternateTrait : weapon?.trait;
+  const precision =
+    isWeaponAttack(weapon?.id) &&
+    active.some((source) => source.id === 'domain-card/cruel-precision');
   const nearby = weapon ? weapon.range === 'Вплотную' : close;
   const weaponSource = weapon
     ? 'gear/' + weapon.id.replace(/^(alternate|divine)\//, '')
@@ -279,6 +311,8 @@ export function Actions({
   const attackBonus = Number(v.Атака || 0) + weaponBonus('Атака этим оружием');
   const damage =
     Number(v.Урон || 0) +
+    prepared.bonus +
+    (precision ? Number(v[precisionTrait] || 0) : 0) +
     weaponBonus('Урон этим оружием') +
     (nearby ? Number(v['Урон вплотную'] || 0) : 0) +
     (nearby && weapon?.slot === 'main'
@@ -296,6 +330,12 @@ export function Actions({
     );
   return (
     <>
+      <AbilityButtons active={active} editor={editor} values={v} />
+      {running(active).some((a) => a.duration === 'До конца атаки') && (
+        <button onClick={() => endMode(undefined, [], 'До конца атаки')}>
+          Промах · завершить атаку
+        </button>
+      )}
       <details className="reserve">
         <summary>Отдых и сессия</summary>
         <div className="stack">
@@ -355,27 +395,46 @@ export function Actions({
           <strong>
             Урон {weapon?.damage} {signed(damage)} · Мастерство {v.Мастерство}
           </strong>
-          {weapon?.trait && (
+          {weapon && versatile && (
+            <Choice
+              label="Характеристика атаки"
+              options={traits}
+              value={alternateTrait}
+              empty="Характеристика оружия"
+              onChange={setAlternateTrait}
+            />
+          )}
+          {precision && (
+            <Choice
+              label="Характеристика жестокой точности"
+              value={precisionTrait}
+              options={['Искусность', 'Проворность']}
+              empty=""
+              onChange={setPrecisionTrait}
+            />
+          )}
+          {attackTrait && (
             <button
               className="gold"
               disabled={
-                weapon.id === 'linked/ribbet' &&
+                weapon?.id === 'linked/ribbet' &&
                 Number(v.Стресс || 0) >= Number(v['Стресс макс.'] || 0)
               }
               onClick={() => {
-                if (weapon.id === 'linked/ribbet') {
+                if (weapon?.id === 'linked/ribbet') {
                   if (!confirm('Отметить 1 Стресс за атаку языком?')) return;
                   spend('Стресс');
                 }
-                roll(weapon.trait, attackBonus);
+                roll(attackTrait, attackBonus);
               }}
             >
-              Атака · {weapon.trait}{' '}
-              {signed(Number(v[weapon.trait] || 0) + attackBonus)}
+              Атака · {attackTrait}{' '}
+              {signed(Number(v[attackTrait] || 0) + attackBonus)}
             </button>
           )}
           {
             <Damage
+              parts={running(active).flatMap((a) => a.parts)}
               key={weapon?.id}
               formula={weapon?.damage ?? ''}
               bonus={damage}
@@ -384,6 +443,14 @@ export function Actions({
               }
               feature={weapon?.feature}
               extraD4={nearby ? Number(v['Доп. d4 вплотную'] || 0) : 0}
+              hybridDie={Number(v['Кость гибридной формы'] || 0)}
+              canRerollLow={active.some(
+                (s) => s.id === 'domain-card/not-good-enough',
+              )}
+              smite={prepared.smite}
+              consume={() => {
+                endMode(undefined, prepared.consumed, 'damage');
+              }}
               combo={nearby ? combo : 0}
             />
           }
@@ -418,47 +485,26 @@ export function Actions({
             <small key={item}>Связанный предмет · {item}</small>
           ))}
           {s.actions?.map((action) => (
-            <div className="stack" key={action.label}>
-              <small>{action.instruction}</small>
-              <button
-                disabled={
-                  Boolean(
-                    action.track &&
-                    s.counter &&
-                    s.counter.value >= s.counter.max,
-                  ) ||
-                  actionCost(v, v, action.cost, action.amount ?? 1) ===
-                    undefined
-                }
-                onClick={() => {
-                  if (
-                    confirm(
-                      action.label +
-                        (action.cost === 'Надежда'
-                          ? '? Потратить Надежду (' +
-                            (action.amount ?? 1) +
-                            ').'
-                          : '? Отметить ячейки (' +
-                            (action.amount ?? 1) +
-                            ').'),
-                    )
-                  )
-                    spend(
-                      action.cost,
-                      action.amount,
-                      action.track ? s : undefined,
-                      action,
-                      s,
-                    );
-                }}
-              >
-                {action.label} · {action.cost}{' '}
-                {action.cost === 'Надежда' || action.cost === 'Здоровье'
-                  ? '−'
-                  : '+'}
-                {action.amount ?? 1}
-              </button>
-            </div>
+            <CardAction
+              key={action.label}
+              action={action}
+              values={v}
+              unavailable={
+                (!!action.track &&
+                  !!s.counter &&
+                  s.counter.value >= s.counter.max) ||
+                (action.mode === 'rage' && modes[s.id] === 'rage2')
+              }
+              apply={(amount) =>
+                spend(
+                  action.cost,
+                  amount,
+                  action.track ? s : undefined,
+                  action,
+                  s,
+                )
+              }
+            />
           ))}
           {s.counter && (
             <div className="row">

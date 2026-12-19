@@ -2,14 +2,60 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fresh } from '../src/dh/model.ts';
-import { calculate, defaults, sources } from '../src/dh/rules.ts';
+import { calculate, counterRule, defaults, fighterStrike, sources } from '../src/dh/rules.ts';
 import { resetCounters } from '../src/dh/rest.ts';
 const catalog = JSON.parse(
   fs.readFileSync(new URL('../src/dh/cards.json', import.meta.url)),
 );
+const equipment = JSON.parse(
+  fs.readFileSync(new URL('../src/dh/equipment.json', import.meta.url)),
+);
 test('Every catalog card has an action tag', () => {
   for (const card of catalog)
     assert.ok(defaults(card.id, undefined, card).tags.length, card.id);
+});
+test('Every catalog entry can be applied to a fresh sheet on its own', () => {
+  for (const card of catalog) {
+    const hero = fresh();
+    hero.cards = [card.id];
+    const active = sources(hero, catalog, []);
+    assert.ok(active.some((source) => source.id === card.id), card.id);
+    assert.doesNotMatch(JSON.stringify(calculate(hero.values, active)), /"NaN"/, card.id);
+  }
+  for (const item of equipment) {
+    const hero = fresh();
+    const active = sources(hero, catalog, [{ ...item, active: true }]);
+    assert.ok(active.some((source) => source.id === 'gear/' + item.id), item.id);
+    assert.doesNotMatch(JSON.stringify(calculate(hero.values, active)), /"NaN"/, item.id);
+  }
+});
+test('Fighter Strike stays visible and activates only without an equipped weapon', () => {
+  const hero = fresh();
+  const fighter = catalog.find((card) => card.id === 'class/playtest-fighter');
+  assert.equal(fighterStrike(hero, catalog, []), undefined);
+  hero.cards = [fighter.id];
+  hero.values['Характеристика удара бойца'] = 'Проворность';
+  const armor = { id: 'test-armor', slot: 'armor', active: true, feature: '' };
+  const active = fighterStrike(hero, catalog, [armor]);
+  assert.equal(active.active, true);
+  assert.equal(active.trait, 'Проворность');
+  assert.equal(active.damage, 'd8 + d6');
+  const attack = (gear) =>
+    sources(hero, catalog, gear).find((source) => source.id === 'gear/fighter-strike');
+  assert.deepEqual(attack([armor]).weapon, active);
+  assert.equal(calculate(hero.values, sources(hero, catalog, [armor])).values.Уклонение, '11');
+  for (const slot of ['main', 'off']) {
+    const weapon = { id: 'test-weapon', title: 'Меч', slot, active: true, feature: '' };
+    assert.equal(fighterStrike(hero, catalog, [armor, weapon]).active, false);
+    assert.equal(attack([armor, weapon]), undefined);
+    assert.equal(calculate(hero.values, sources(hero, catalog, [armor, weapon])).values.Уклонение, '10');
+    assert.deepEqual(attack([armor, { ...weapon, active: false }]).weapon, active);
+  }
+  assert.equal(hero.gear, undefined);
+  hero.vault = [fighter.id];
+  assert.equal(fighterStrike(hero, catalog, []), undefined);
+  hero.values.Класс = fighter.title;
+  assert.deepEqual(fighterStrike(hero, catalog, []), active);
 });
 test('Rest resets only counters of the corresponding frequency', () => {
   const rules = Object.fromEntries(
@@ -117,13 +163,63 @@ test('Offhand paired bonus and sling mode require active equipment', () => {
   assert.equal(mode.weapon.range, 'Средне');
   assert.equal(mode.weapon.damage, 'd8 + 4');
 });
-import { actionCost } from '../src/dh/action-cost.ts';
+import { actionCost, recoverResource } from '../src/dh/action-cost.ts';
 test('Action costs spend hope and remaining health and mark stress', () => {
   const values = fresh().values;
   assert.equal(actionCost(values, values, 'Надежда', 2), 0);
   assert.equal(actionCost(values, values, 'Надежда', 3), undefined);
   assert.equal(actionCost(values, values, 'Стресс', 2), 2);
   assert.equal(actionCost(values, values, 'Здоровье', 1), 5);
+  assert.equal(actionCost(values, values, 'Стресс', -1), undefined);
+  assert.equal(actionCost(values, values, 'Стресс', 1.5), undefined);
+});
+test('Recovery is capped and Swift Step gains Hope only with no marked Stress', () => {
+  const values = { ...fresh().values, Здоровье: '5', Стресс: '1', Броня: '1' };
+  const heal = (resource, amount, extra = {}, current = values) =>
+    recoverResource(current, values, { resource, amount, ...extra }, () => 4);
+  assert.equal(heal('Здоровье', 6, { die: true }).Здоровье, '6');
+  assert.equal(heal('Броня', 3).Броня, '0');
+  const after = heal('Стресс', 1, { hopeIfClean: true });
+  assert.equal(after.Стресс, '0');
+  assert.equal(after.Надежда, '2');
+  assert.equal(heal('Стресс', 1, { hopeIfClean: true }, after).Надежда, '3');
+  assert.equal(heal('Надежда', 2, {}, { ...values, Надежда: '5' }).Надежда, '6');
+});
+test('Touched benefits require four domain cards in hand including the source', () => {
+  const hero = fresh();
+  const touched = catalog.find((card) => card.id === 'domain-card/arcana-touched');
+  hero.cards = [
+    touched.id,
+    ...catalog.filter((card) => card.domain === touched.domain && card.id !== touched.id)
+      .slice(0, 3).map((card) => card.id),
+  ];
+  const spell = () =>
+    calculate(hero.values, sources(hero, catalog, [])).values['Бросок заклинания'];
+  assert.equal(spell(), '1');
+  hero.vault = [hero.cards[3]];
+  assert.equal(spell(), undefined);
+  hero.vault = [];
+  assert.equal(spell(), '1');
+});
+test('Frenzy prevents marking armor and refreshes only after a long rest', () => {
+  const hero = fresh();
+  const id = 'domain-card/frenzy';
+  hero.cards = [id];
+  const before = sources(hero, catalog, []).find((source) => source.id === id);
+  assert.equal(before.effects.length, 0);
+  hero.rules = { [id]: counterRule(before, 1) };
+  hero.modes = { [id]: 'frenzy' };
+  const active = sources(hero, catalog, []);
+  const totals = calculate(hero.values, active).values;
+  assert.equal(totals.Урон, '10');
+  assert.equal(totals['Тяж. урон'], '21');
+  assert.equal(actionCost(hero.values, totals, 'Броня', 1), undefined);
+  assert.equal(actionCost(hero.values, totals, 'Броня', 0), 0);
+  assert.equal(resetCounters(hero.rules, 'short')[id].counter.value, 1);
+  assert.equal(resetCounters(hero.rules, 'long')[id].counter.value, 0);
+  hero.vault = [id];
+  const inactive = calculate(hero.values, sources(hero, catalog, [])).values;
+  assert.equal(actionCost(hero.values, inactive, 'Броня', 1), 1);
 });
 test('A linked ancestry attack disappears when its card is stored', () => {
   const h = fresh();
@@ -160,4 +256,52 @@ test('Equipped reliable weapon identifies its own attack modifier', () => {
     },
   );
   assert.equal(result.values.Атака, undefined);
+});
+test('Element mode only modifies active cards and uses effective mastery', () => {
+  const hero = fresh();
+  hero.cards = [
+    'subclass/warden-of-the-elements-foundation',
+    'subclass/warden-of-the-elements-mastery',
+  ];
+  const source = hero.cards[0];
+  const total = () => calculate(hero.values, sources(hero, catalog, [])).values;
+  hero.modes = { [source]: 'earth' };
+  assert.equal(total()['Значит. урон'], '8');
+  hero.modes[source] = 'fire';
+  assert.equal(total()['Мастерство урона'], '1');
+  hero.modes[source] = 'air';
+  assert.equal(total().Уклонение, '11');
+  hero.vault = [source];
+  assert.equal(total().Уклонение, '10');
+});
+test('Hybrid damage die changes with subclass advancement and stops at full stress', () => {
+  const hero = fresh();
+  const source = 'subclass/order-of-the-lycan-foundation';
+  hero.cards = [source, 'subclass/order-of-the-lycan-specialization'];
+  hero.modes = { [source]: 'hybrid' };
+  const total = () => calculate(hero.values, sources(hero, catalog, [])).values;
+  assert.equal(total()['Кость гибридной формы'], '6');
+  hero.values.Стресс = hero.values['Стресс макс.'];
+  assert.equal(total()['Кость гибридной формы'], undefined);
+});
+test('War school barrier depends on current Hope', () => {
+  const hero = fresh();
+  hero.cards = ['subclass/school-of-war-specialization'];
+  const total = () => calculate(hero.values, sources(hero, catalog, [])).values;
+  assert.equal(total().Уклонение, '11');
+  hero.values.Надежда = '1';
+  assert.equal(total().Уклонение, '10');
+});
+test('Force of Nature only exposes its armor recovery in the spirit form', () => {
+  const hero = fresh();
+  const id = 'domain-card/force-of-nature';
+  hero.cards = [id];
+  const active = () => sources(hero, catalog, []);
+  const actions = () => active().find((source) => source.id === id).actions;
+  assert.equal(actions().length, 1);
+  hero.modes = { [id]: 'force' };
+  assert.equal(actions()[1].recover.resource, 'Броня');
+  assert.equal(calculate(hero.values, active()).values.Урон, '10');
+  hero.modes = {};
+  assert.equal(actions().length, 1);
 });

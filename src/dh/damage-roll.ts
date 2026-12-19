@@ -3,6 +3,7 @@ export function damageRoll(
   mastery: number,
   feature: string = '',
   die: (sides: number) => number,
+  rerollLow=false,
 ) {
   if (!Number.isInteger(mastery) || mastery < 1 || mastery > 100) return;
   const match =
@@ -28,7 +29,10 @@ export function damageRoll(
       return sides.flatMap((side) => {
         const dice = Array.from(
           { length: mastery + Number(powerful && sides.length === 1) },
-          () => die(side),
+          () => {
+            const result=die(side)
+            return rerollLow&&result<=2?die(side):result
+          },
         );
         if (powerful && sides.length === 1)
           dice.splice(dice.indexOf(Math.min(...dice)), 1);
@@ -41,4 +45,28 @@ export function damageRoll(
       });
     },
   };
+}
+
+export function isWeaponAttack(id: string | undefined) {
+  return !!id && id !== 'linked/drakona' && id !== 'linked/ribbet';
+}
+
+export function preparedDamage(
+  weaponId: string | undefined,
+  armed: (id: string) => string | undefined,
+  strength: number,
+) {
+  const smiteId = 'domain-card/smite';
+  const rageId = 'domain-card/rage-up';
+  const smite = isWeaponAttack(weaponId) && armed(smiteId) === 'smite';
+  const rage = weaponId ? armed(rageId) : undefined;
+  return {
+    smite,
+    bonus: strength * (rage === 'rage2' ? 4 : rage === 'rage' ? 2 : 0),
+    consumed: [...(smite ? [smiteId] : []), ...(rage ? [rageId] : [])],
+  };
+}
+
+export function damageTotal(dice: number[], flat: number, smite = false) {
+  return dice.reduce((total, die) => total + die, flat) * (smite ? 2 : 1);
 }
