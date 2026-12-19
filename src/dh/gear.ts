@@ -31,7 +31,7 @@ export function blank(slot: Slot): Item {
     tier: '1',
     damage: '',
     type: 'Физический',
-    trait: 'Ловкость',
+    trait: 'Проворность',
     range: 'Вплотную',
     grip: 'Одноручное',
     major: '',
@@ -113,7 +113,7 @@ export function useEquipment(version: number) {
     const { signal } = controller;
     async function run() {
       report('Обновление…');
-      const cache = await settings.get('equipment').catch(() => undefined);
+      const cache = await settings.get('equipment-v2').catch(() => undefined);
       if (signal.aborted) return;
       if (cache) set(cache.items);
       try {
@@ -130,7 +130,7 @@ export function useEquipment(version: number) {
         set(items);
         report('Обновлено с ru.daggerheart.su');
         await settings
-          .put({ key: 'equipment', items })
+          .put({ key: 'equipment-v2', items })
           .catch(() => report('Кэш не сохранён'));
       } catch {
         if (!signal.aborted) report('Снаряжение из резерва');

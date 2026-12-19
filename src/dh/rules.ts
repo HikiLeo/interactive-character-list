@@ -1,0 +1,170 @@
+import { z } from 'zod';
+import { traits, resources, combat, type Hero } from './model.ts';
+import type { Card } from './catalog';
+import type { Item } from './gear';
+
+const effect = z.object({
+  target: z.string(),
+  amount: z.number(),
+  scale: z.string(),
+});
+export const config = z.object({
+  tags: z.array(z.string()),
+  effects: z.array(effect),
+});
+export const advancement = z.object({
+  level: z.number().int().min(2).max(10),
+  ids: z.array(z.string()).optional(),
+  rank: z.number(),
+  name: z.string(),
+  choices: z.array(z.string()),
+  cost: z.number(),
+  effects: z.array(effect),
+});
+export const extras = z.object({
+  rules: z.record(z.string(), config).optional(),
+  advances: z.array(advancement).optional(),
+  startLevel: z.number().optional(),
+});
+export type Extras = z.infer<typeof extras>;
+export type Rule = z.infer<typeof config>;
+export type Advance = z.infer<typeof advancement>;
+export type Source = Rule & {
+  id: string;
+  title: string;
+  body: string;
+  weapon?: Item;
+};
+export const tags = [
+  'Атака',
+  'Защита',
+  'Реакция',
+  'Социалка',
+  'Поддержка',
+  'Исследование',
+];
+export const targets = [
+  ...traits,
+  ...combat,
+  ...resources.map((r) => r + ' макс.'),
+  'Атака',
+  'Урон',
+  'Урон вплотную',
+  ...Array.from({ length: 5 }, (_, i) => 'Бонус ' + (i + 1)),
+];
+export const plus = (target: string, amount = 1, scale = '') => ({
+  target,
+  amount,
+  scale,
+});
+export function defaults(id: string, item?: Item): Rule {
+  if (id === 'domain-card/body-basher')
+    return { tags: ['Атака'], effects: [plus('Урон вплотную', 1, 'Сила')] };
+  const effects: Rule['effects'] = [];
+  if (item && !item.custom) {
+    for (const m of item.feature.matchAll(
+      /(?:^|: |; )([+−-])(\d+) к (Уклонению|Проворности|Показателю Брони)(?=;|\.|$)/g,
+    )) {
+      effects.push(
+        plus(
+          m[3] === 'Уклонению'
+            ? 'Уклонение'
+            : m[3] === 'Проворности'
+              ? 'Проворность'
+              : 'Броня макс.',
+          Number(m[2]) * (m[1] === '+' ? 1 : -1),
+        ),
+      );
+    }
+  }
+  return {
+    tags: item
+      ? [
+          item.slot === 'armor' ? 'Защита' : 'Атака',
+          ...(item.slot === 'off' && item.title.includes('Щит')
+            ? ['Защита']
+            : []),
+        ]
+      : [],
+    effects,
+  };
+}
+export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
+  const rules = hero.rules ?? {};
+  const levels =
+    hero.advances?.filter((x) => x.name === 'Новый уровень').length ?? 0;
+  return [
+    ...(levels && !gear.some((x) => x.slot === 'armor' && x.active)
+      ? [
+          {
+            id: 'advance/thresholds',
+            title: 'Уровни без доспеха',
+            body: '',
+            tags: [],
+            effects: [plus('Значит. урон', levels), plus('Тяж. урон', levels)],
+          },
+        ]
+      : []),
+    ...cards
+      .filter((c) => hero.cards.includes(c.id) && !hero.vault.includes(c.id))
+      .map((c) => ({
+        id: c.id,
+        title: c.title,
+        body: c.body,
+        ...(rules[c.id] ?? defaults(c.id)),
+      })),
+    ...gear
+      .filter((x) => x.active)
+      .map((x) => ({
+        id: 'gear/' + x.id,
+        title: x.title,
+        body: x.feature,
+        weapon: x.slot === 'armor' ? undefined : x,
+        ...(rules['gear/' + x.id] ?? defaults(x.id, x)),
+      })),
+    ...(hero.advances ?? []).map((a, i) => ({
+      id: 'advance/' + i,
+      title: 'Ур. ' + a.level + ' · ' + a.name,
+      body: a.choices.join(' · '),
+      tags: a.name === 'Кость комбо' ? ['Атака'] : [],
+      effects: a.effects,
+    })),
+  ];
+}
+export function calculate(base: Hero['values'], active: Source[]) {
+  const values = { ...base };
+  const lines: { source: string; target: string; value: number }[] = [];
+  // Characteristics are resolved first. Their modifiers use raw values to avoid cycles.
+  for (const phase of [true, false]) {
+    const snapshot = { ...values };
+    for (const s of active)
+      for (const e of s.effects) {
+        if (!targets.includes(e.target) || traits.includes(e.target) !== phase)
+          continue;
+        const value = e.amount * (e.scale ? Number(snapshot[e.scale] || 0) : 1);
+        lines.push({ source: s.title, target: e.target, value });
+        values[e.target] = String(Number(values[e.target] || 0) + value);
+      }
+  }
+  return { values, lines };
+}
+export const signed = (n: number) => (n >= 0 ? '+' + n : String(n));
+export function migrate(h: Hero): Hero {
+  const v = { ...h.values };
+  for (const [old, key] of [
+    ['Ловкость', 'Проворность'],
+    ['Владение', 'Мастерство'],
+  ]) {
+    if (v[old] != null) {
+      v[key] ??= v[old];
+      delete v[old];
+    }
+  }
+  return {
+    ...h,
+    values: v,
+    gear: h.gear?.map((x) =>
+      x.trait === 'Ловкость' ? { ...x, trait: 'Проворность' } : x,
+    ),
+  };
+}

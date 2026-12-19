@@ -29,7 +29,7 @@ export function equipment($: CheerioAPI) {
       tier: text('.tier'),
       damage,
       type,
-      trait: field('Характеристика').replace('Проворность', 'Ловкость'),
+      trait: field('Характеристика'),
       range: field('Дистанция'),
       grip: field('Хват'),
       major,

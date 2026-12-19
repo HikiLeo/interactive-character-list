@@ -1,7 +1,8 @@
+import type { Extras } from './rules';
 import type { Card } from './catalog';
 import Dexie from 'dexie';
 export const traits = [
-  'Ловкость',
+  'Проворность',
   'Сила',
   'Искусность',
   'Инстинкт',
@@ -9,7 +10,7 @@ export const traits = [
   'Знание',
 ];
 export const resources = ['Здоровье', 'Стресс', 'Надежда', 'Броня'];
-export const combat = ['Уклонение', 'Значит. урон', 'Тяж. урон', 'Владение'];
+export const combat = ['Уклонение', 'Значит. урон', 'Тяж. урон', 'Мастерство'];
 export const kinds = {
   class: 'Класс',
   subclass: 'Подкласс',
@@ -17,7 +18,7 @@ export const kinds = {
   community: 'Сообщество',
   'domain-card': 'Домен',
 };
-export interface Hero {
+export interface Hero extends Extras {
   gear?: import('./gear').Item[];
   id: string;
   name: string;
@@ -36,7 +37,7 @@ export function fresh(): Hero {
       Уровень: '1',
       Здоровье: '6',
       Надежда: '2',
-      Владение: '1',
+      Мастерство: '1',
       Уклонение: '10',
       'Значит. урон': '7',
       'Тяж. урон': '13',

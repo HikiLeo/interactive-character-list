@@ -1,3 +1,4 @@
+import { Effects } from './Effects';
 import { useState } from 'react';
 import { blank, equip, slots, type Item, type Slot } from './gear';
 import { GearForm, ranks } from './GearForm';
@@ -117,6 +118,13 @@ export function Equipment({
           <button onClick={() => select(undefined)}>‹ Назад</button>
           <button onClick={() => edit(focus)}>Редактировать</button>
         </div>
+        <Effects
+          key={focus.id}
+          hero={hero}
+          update={update}
+          id={'gear/' + focus.id}
+          item={focus}
+        />
         <Details x={focus} level={level} />
         {slot === 'off' && two && <small>В запас уйдёт {two.title}.</small>}
         {focus.grip === 'Двуручное' && (
@@ -219,6 +227,13 @@ export function Equipment({
           </div>
           {current ? (
             <>
+              <Effects
+                key={current.id}
+                hero={hero}
+                update={update}
+                id={'gear/' + current.id}
+                item={current}
+              />
               <Details x={current} level={level} />
               <div className="row">
                 <button onClick={() => edit(current)}>Изменить</button>

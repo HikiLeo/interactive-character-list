@@ -1,6 +1,11 @@
+import { Progress } from './Progress';
+import { Actions } from './Effects';
+import { calculate, sources, migrate } from './rules';
 import { useEffect, useState, useRef } from 'react';
 import {
   Heart,
+  Zap,
+  TrendingUp,
   Flame,
   Sparkles,
   Shield,
@@ -55,6 +60,12 @@ const sections = {
     'Бонус 1',
     'Опыт 2',
     'Бонус 2',
+    'Опыт 3',
+    'Бонус 3',
+    'Опыт 4',
+    'Бонус 4',
+    'Опыт 5',
+    'Бонус 5',
     'Другой опыт',
     'Способности',
   ],
@@ -65,6 +76,9 @@ const numeric = [
   'Уровень',
   'Бонус 1',
   'Бонус 2',
+  'Бонус 3',
+  'Бонус 4',
+  'Бонус 5',
   'Горсти',
   'Мешки',
   'Сундуки',
@@ -75,9 +89,11 @@ function Fields({
   section,
   cards,
   derived,
+  totals,
 }: Editor & {
   section: keyof typeof sections;
   cards: Card[];
+  totals: Record<string, string>;
   derived: Record<string, string>;
 }) {
   return (
@@ -102,6 +118,14 @@ function Fields({
                   .map((c) => c.title)
                   .sort((a, b) => a.localeCompare(b, 'ru'))
               : undefined;
+        if (k === 'Уровень' && hero.advances?.length)
+          return (
+            <label key={k}>
+              Уровень
+              <input readOnly value={hero.values[k]} />
+              <small>Через прокачку</small>
+            </label>
+          );
         if (choices)
           return (
             <label key={k}>
@@ -119,7 +143,7 @@ function Fields({
           return (
             <label key={k}>
               {k}
-              <input readOnly value={derived[k]} />
+              <input readOnly value={totals[k]} />
               <small>Из доспехов</small>
             </label>
           );
@@ -144,6 +168,9 @@ function Fields({
         return (
           <label key={k} className={long ? 'wide' : ''}>
             {k}
+            {totals[k] !== props.value && totals[k] != null && (
+              <small>Итого {totals[k]} · ниже база</small>
+            )}
             {long ? (
               <textarea rows={4} {...props} />
             ) : (
@@ -204,9 +231,17 @@ function Meters({ hero, update, values }: Editor & { values: Hero['values'] }) {
     </div>
   );
 }
-function Roller({ hero, start }: { hero: Hero; start: string }) {
+function Roller({
+  hero,
+  start,
+  attack,
+}: {
+  hero: Hero;
+  start: string;
+  attack: boolean;
+}) {
   const [trait, pick] = useState(start);
-  const [bonus, adjust] = useState('');
+  const [bonus, adjust] = useState(attack ? hero.values.Атака || '0' : '');
   const [result, set] = useState('');
   return (
     <>
@@ -286,6 +321,8 @@ function Roster({
   );
 }
 const tabs = {
+  Действия: Zap,
+  Прокачка: TrendingUp,
   Карты: Layers,
   Снаряжение: Swords,
   Инвентарь: Backpack,
@@ -302,9 +339,11 @@ export default function Sheet() {
   const [error, fail] = useState('');
   const [panel, open] = useState<Panel>();
   const [trait, pick] = useState(traits[0]);
+  const [attack, aim] = useState(false);
   const revision = useRef(0);
   useEffect(() => {
     void restore()
+      .then(migrate)
       .then(set)
       .catch(() => fail('Нет доступа к IndexedDB'));
   }, []);
@@ -336,11 +375,19 @@ export default function Sheet() {
   };
   const gear = inventory(hero, equipment.items);
   const derived = armorValues(hero.values, gear);
-  const v = { ...hero.values, ...derived };
+
   const cards = resolveCards(hero, catalog.cards);
+  const active = sources(hero, cards, gear);
+  const result = calculate({ ...hero.values, ...derived }, active);
+  const v = result.values;
   const role =
     v.Класс ||
-    cards.find((c) => c.kind === 'class' && hero.cards.includes(c.id))?.title;
+    cards.find(
+      (c) =>
+        c.kind === 'class' &&
+        hero.cards.includes(c.id) &&
+        !hero.vault.includes(c.id),
+    )?.title;
   return (
     <main className="dh">
       <div className="sheet">
@@ -372,7 +419,19 @@ export default function Sheet() {
               </button>
             </div>
             <div className="content">
-              {panel === 'Карты' ? (
+              {panel === 'Прокачка' ? (
+                <Progress {...editor} cards={cards} />
+              ) : panel === 'Действия' ? (
+                <Actions
+                  active={active}
+                  result={result}
+                  roll={(t) => {
+                    aim(true);
+                    pick(t);
+                    open('Бросок');
+                  }}
+                />
+              ) : panel === 'Карты' ? (
                 <Cards {...editor} {...catalog} cards={cards} />
               ) : panel === 'Персонажи' ? (
                 <>
@@ -380,14 +439,14 @@ export default function Sheet() {
                     hero={{ ...hero, gear }}
                     cards={cards}
                     choose={(h) => {
-                      commit(h);
+                      commit(migrate(h));
                       open('Персонаж');
                     }}
                   />
                   <Roster
                     current={hero.id}
                     choose={(h) => {
-                      commit(h);
+                      commit(migrate(h));
                       open('Персонаж');
                     }}
                   />
@@ -400,12 +459,17 @@ export default function Sheet() {
                   refresh={() => reload((n) => n + 1)}
                 />
               ) : panel === 'Бросок' ? (
-                <Roller hero={hero} start={trait} />
+                <Roller
+                  attack={attack}
+                  hero={{ ...hero, values: v }}
+                  start={trait}
+                />
               ) : (
                 <Fields
                   {...editor}
                   cards={cards}
                   derived={derived}
+                  totals={v}
                   section={panel}
                 />
               )}
@@ -430,6 +494,7 @@ export default function Sheet() {
                 <button
                   key={t}
                   onClick={() => {
+                    aim(false);
                     pick(t);
                     open('Бросок');
                   }}
@@ -447,6 +512,7 @@ export default function Sheet() {
                 <button
                   key={name}
                   onClick={() => {
+                    aim(false);
                     pick(traits[0]);
                     open(name as Panel);
                   }}

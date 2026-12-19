@@ -1,3 +1,4 @@
+import { Effects } from './Effects';
 import { useState } from 'react';
 import { ChevronRight, Plus, ArrowLeft } from 'lucide-react';
 import { merge, type Card } from './catalog';
@@ -112,6 +113,7 @@ export function Cards({
           )}
         </div>
         <button onClick={() => edit(selected)}>Редактировать</button>
+        <Effects key={id} hero={hero} update={update} id={id} />
         <article>
           <h2>{title}</h2>
           <small>

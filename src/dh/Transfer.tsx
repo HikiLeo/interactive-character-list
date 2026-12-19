@@ -1,9 +1,10 @@
+import { extras } from './rules';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { schema, type Card } from './catalog';
 import type { Hero } from './model';
 import { itemSchema } from './gear';
-const format = z.object({
+const format = extras.extend({
   format: z.literal('dhhero'),
   version: z.literal(1),
   gear: itemSchema.array().optional(),
@@ -50,8 +51,18 @@ export function Transfer({
   }
   async function upload(file: File) {
     try {
-      const { name, values, cards, vault, custom, snapshots, gear } =
-        format.parse(JSON.parse(await file.text()));
+      const {
+        name,
+        values,
+        cards,
+        vault,
+        custom,
+        snapshots,
+        gear,
+        rules,
+        advances,
+        startLevel,
+      } = format.parse(JSON.parse(await file.text()));
       const available = new Set([...custom, ...snapshots].map((c) => c.id));
       if (
         cards.some((id) => !available.has(id)) ||
@@ -59,6 +70,9 @@ export function Transfer({
       )
         throw Error();
       choose({
+        rules,
+        advances,
+        startLevel,
         gear,
         id: crypto.randomUUID(),
         name,
