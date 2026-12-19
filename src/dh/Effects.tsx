@@ -245,6 +245,7 @@ export function Effects({
   );
 }
 export function Actions({
+  openProgress,
   gear,
   selected,
   select,
@@ -261,6 +262,7 @@ export function Actions({
   modes,
   endMode,
 }: {
+  openProgress: () => void;
   selected: string;
   select: (id: string) => void;
   gear: Item[];
@@ -436,6 +438,7 @@ export function Actions({
               consume={() => {
                 endMode(undefined, prepared.consumed, 'damage');
               }}
+              openProgress={openProgress}
               combo={nearby ? combo : 0}
             />
           }

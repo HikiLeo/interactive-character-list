@@ -1,10 +1,11 @@
+import { comboStatus } from './combo';
 import { domainHand, placeCards } from './hand';
 import { CardPicker } from './CardPicker';
 import { useState } from 'react';
 import { traits, type Editor } from './model';
 import { Choice } from './Choice';
 import { EffectInput } from './Effects';
-import { plus, rankOf, comboDie, isFighter, type Advance } from './rules';
+import { plus, rankOf, isFighter, type Advance } from './rules';
 import { Changes } from './Totals';
 import { remaining, undoPlan } from './history';
 import type { Card } from './catalog';
@@ -47,8 +48,10 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
     .filter((x) => rankOf(x.level) === rank && x.name === boosts[0])
     .flatMap((x) => x.choices);
   const fighter = isFighter(hero, cards);
+  const combo = comboStatus(hero, level);
   const ranks = boosts.map((name, i) => {
-    if (i === 9 && !fighter) return [];
+    if (i === 9 && (!fighter || combo.used || combo.die === combo.next))
+      return [];
     const valid: number[] = [];
     for (let r = rank; r >= (i >= 9 ? rank : i >= 6 ? 3 : 2); r--) {
       const spent = log.filter((x) => x.rank === r);
@@ -221,6 +224,41 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
         Уровень {level} · Ранг {rank} · Очки {left} /{' '}
         {level <= (hero.startLevel ?? 1) ? 0 : 2}
       </strong>
+      {fighter && (
+        <div className="comboUpgrade">
+          <strong>
+            Комбо-удары · d{combo.die}
+            {combo.next !== combo.die ? ' → d' + combo.next : ''}
+          </strong>
+          <small>{combo.hint}</small>
+          {combo.available && (
+            <button
+              className="gold"
+              onClick={() => {
+                if (
+                  confirm(
+                    'Повысить кость комбо до d' +
+                      combo.next +
+                      ' за 1 очко уровня ' +
+                      level +
+                      '?',
+                  )
+                )
+                  record({
+                    name: boosts[9],
+                    level,
+                    rank,
+                    choices: [],
+                    cost: 1,
+                    effects: [],
+                  });
+              }}
+            >
+              Повысить до d{combo.next} · 1 очко
+            </button>
+          )}
+        </div>
+      )}
       {last?.level === level && <Changes id={'advance/' + (log.length - 1)} />}
       {level === 1 || level === (hero.startLevel ?? 1) ? (
         <small>
@@ -229,16 +267,7 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
         </small>
       ) : (
         <>
-          <small>
-            {fighter &&
-              'Кость комбо d' +
-                comboDie(
-                  log,
-                  Number(hero.values['Кость комбо на старте'] || 0),
-                ) +
-                ' · '}
-            Отмечено в ранге: {used.join(', ') || '—'}
-          </small>
+          <small>Отмечено в ранге: {used.join(', ') || '—'}</small>
           {multi && <small>Мультикласс · {multi.choices.join(' · ')}</small>}
           {freeDue && (
             <button

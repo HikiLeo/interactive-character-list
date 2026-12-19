@@ -1,4 +1,5 @@
 import { actionCost, recoverResource } from './action-cost';
+import { Roster } from './Roster';
 import { Progress } from './Progress';
 import { Creation } from './Creation';
 import { expire, running } from './abilities';
@@ -41,7 +42,6 @@ import {
   traits,
   resources,
   combat,
-  heroes,
   restore,
   save,
   fresh,
@@ -367,37 +367,6 @@ function Roller({
     </>
   );
 }
-function Roster({
-  choose,
-  current,
-  create,
-}: {
-  choose: (h: Hero) => void;
-  current: string;
-  create: () => void;
-}) {
-  const [all, set] = useState<Hero[]>([]);
-  useEffect(() => {
-    void heroes.toArray().then(set);
-  }, []);
-  return (
-    <>
-      <button className="gold" onClick={create}>
-        <Plus />
-        Новый персонаж
-      </button>
-      {all.map((h) => (
-        <button
-          key={h.id}
-          disabled={h.id === current}
-          onClick={() => choose(h)}
-        >
-          {h.name || 'Без имени'} · Ур. {h.values.Уровень}
-        </button>
-      ))}
-    </>
-  );
-}
 const tabs = {
   Действия: Zap,
   Прокачка: TrendingUp,
@@ -572,6 +541,7 @@ export default function Sheet() {
                   <Progress {...editor} cards={cards} />
                 ) : panel === 'Действия' ? (
                   <Actions
+                    openProgress={() => open('Прокачка')}
                     selected={selectedWeapon}
                     select={selectWeapon}
                     gear={gear}
@@ -726,6 +696,12 @@ export default function Sheet() {
                       }}
                     />
                     <Roster
+                      replace={(h) => {
+                        revision.current++;
+                        selectWeapon('');
+                        set(migrate(h));
+                        fail('');
+                      }}
                       create={() => open('Новый персонаж')}
                       current={hero.id}
                       choose={(h) => {

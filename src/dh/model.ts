@@ -67,3 +67,15 @@ export function save(hero: Hero) {
     await db.table('settings').put({ key: 'last', id: hero.id });
   });
 }
+
+export function deleteHero(id: string) {
+  return db.transaction('rw', db.tables, async () => {
+    await heroes.delete(id);
+    const last = await settings.get('last');
+    if (last?.id !== id) return;
+    const next = await heroes.toCollection().first();
+    if (next) await settings.put({ key: 'last', id: next.id });
+    else await settings.delete('last');
+    return next;
+  });
+}

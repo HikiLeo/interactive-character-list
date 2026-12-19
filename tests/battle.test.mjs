@@ -83,3 +83,21 @@ test('Paper transfer has no duplicate choices and can level normally', () => {
   assert.equal(comboDie([], 1), 6);
   assert.equal(comboDie([{ name: 'Кость комбо' }], 1), 8);
 });
+
+test('Combo d6 to d8 costs a free choice and cannot repeat in rank 3', async () => {
+  const { comboStatus } = await import('../src/dh/combo.ts');
+  const h = fresh();
+  h.values.Уровень = '5';
+  h.advances = [
+    { name: 'Кость комбо', rank: 2, level: 4, cost: 1 },
+    { name: 'Выборы', rank: 3, level: 5, cost: 2 },
+  ];
+  assert.equal(comboStatus(h).available, false);
+  h.values.Уровень = '6';
+  assert.equal(comboStatus(h).available, true);
+  assert.equal(comboStatus(h).next, 8);
+  h.advances.push({ name: 'Кость комбо', rank: 3, level: 6, cost: 1 });
+  assert.equal(comboStatus(h).die, 8);
+  assert.equal(comboStatus(h).available, false);
+  assert.equal(remaining(h, 6), 1);
+});

@@ -661,3 +661,12 @@
   outline: 2px solid var(--gold);
   outline-offset: -2px;
 }
+
+.rosterEntry {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.dh .removeHero,.dh .removeHero svg {color:#ffa598}
+.dh .removeHero {font-size:13px}
+.dh .comboMenu,.dh .comboUpgrade {padding:14px;border:1px solid var(--line);border-radius:16px;background:#182b34;color:inherit}
+.dh .comboMenu {margin:auto;width:min(92vw,380px)}
+.comboMenu::backdrop {background:#030a10bf}
+.dh .comboUpgrade {display:grid;gap:6px}
+.dh .comboUpgrade strong,.dh .comboMenu strong {color:var(--gold)}

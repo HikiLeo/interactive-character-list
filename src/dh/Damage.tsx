@@ -1,9 +1,10 @@
 import type { Part } from './abilities';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { signed } from './rules';
 import { damageRoll, damageTotal, groupDice } from './damage-roll';
 const die = (sides: number) => 1 + Math.floor(Math.random() * sides);
 export function Damage({
+  openProgress,
   parts,
   formula,
   feature,
@@ -21,6 +22,7 @@ export function Damage({
   feature?: string;
   bonus: number;
   mastery: number;
+  openProgress: () => void;
   combo: number;
   extraD4?: number;
   hybridDie?: number;
@@ -28,6 +30,7 @@ export function Damage({
   smite?: boolean;
   consume?: () => void;
 }) {
+  const menu = useRef<HTMLDialogElement>(null);
   const extraDice = parts.filter((p) => p.kind === 'Кости урона');
   const doubled = smite || parts.some((p) => p.kind === 'Удвоить урон');
   const magic = smite || parts.some((p) => p.kind === 'Магический урон');
@@ -106,24 +109,43 @@ export function Damage({
           </button>
         )}
         {combo > 0 && (
-          <button
-            title="Отметьте стресс вручную и прибавьте результат к урону"
-            onClick={() => {
-              if (
-                !confirm(
-                  'Комбо · отметьте 1 стресс вручную. Прибавьте результат к урону. Бросить?',
-                )
-              )
-                return;
-              const dice = [die(combo)];
-              do {
-                dice.push(die(combo));
-              } while (dice.at(-1)! >= dice.at(-2)!);
-              report(dice, 0);
-            }}
-          >
+          <button onClick={() => menu.current?.showModal()}>
             Комбо · d{combo}
           </button>
+        )}
+        {combo > 0 && (
+          <dialog className="comboMenu" ref={menu} aria-label="Комбо-удары">
+            <div className="stack">
+              <strong>Комбо-удары · d{combo}</strong>
+              <small>
+                После успешной атаки вплотную отметьте 1 стресс вручную.
+                Бросайте d{combo}, пока результат не станет меньше предыдущего.
+                Прибавьте все броски, включая последний, к урону.
+              </small>
+              <button
+                className="gold"
+                onClick={() => {
+                  const dice = [die(combo)];
+                  do {
+                    dice.push(die(combo));
+                  } while (dice.at(-1)! >= dice.at(-2)!);
+                  report(dice, 0);
+                  menu.current?.close();
+                }}
+              >
+                Бросить комбо · d{combo}
+              </button>
+              <button
+                onClick={() => {
+                  menu.current?.close();
+                  openProgress();
+                }}
+              >
+                Улучшить кость · Прокачка
+              </button>
+              <button onClick={() => menu.current?.close()}>Назад к бою</button>
+            </div>
+          </dialog>
         )}
       </div>
 
