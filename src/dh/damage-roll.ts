@@ -3,7 +3,7 @@ export function damageRoll(
   mastery: number,
   feature: string = '',
   die: (sides: number) => number,
-  rerollLow=false,
+  rerollLow = false,
 ) {
   if (!Number.isInteger(mastery) || mastery < 1 || mastery > 100) return;
   const match =
@@ -30,8 +30,8 @@ export function damageRoll(
         const dice = Array.from(
           { length: mastery + Number(powerful && sides.length === 1) },
           () => {
-            const result=die(side)
-            return rerollLow&&result<=2?die(side):result
+            const result = die(side);
+            return rerollLow && result <= 2 ? die(side) : result;
           },
         );
         if (powerful && sides.length === 1)
@@ -69,4 +69,22 @@ export function preparedDamage(
 
 export function damageTotal(dice: number[], flat: number, smite = false) {
   return dice.reduce((total, die) => total + die, flat) * (smite ? 2 : 1);
+}
+
+export function groupDice(
+  label: string,
+  extra: { amount: number; die: string }[],
+  d4 = 0,
+  hybrid = 0,
+) {
+  const pool = new Map<string, number>();
+  function add(die: string, n: number) {
+    if (n > 0) pool.set(die, (pool.get(die) ?? 0) + n);
+  }
+  for (const match of label.matchAll(/(\d+)(d\d+)/g))
+    add(match[2], Number(match[1]));
+  for (const p of extra) add(p.die, p.amount);
+  add('d4', d4);
+  add('d' + hybrid, hybrid ? 1 : 0);
+  return Array.from(pool, ([die, n]) => n + die).join(' + ');
 }

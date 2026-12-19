@@ -6,9 +6,13 @@ import type { Item } from './gear';
 import { presets } from './presets.ts';
 export const rankOf = (level: number) =>
   level >= 8 ? 4 : level >= 5 ? 3 : level >= 2 ? 2 : 1;
-export const comboDie = (advances: Advance[] = []): number =>
+export const comboDie = (advances: Advance[] = [], initial = 0): number =>
   [4, 6, 8, 10, 12, 20][
-    Math.min(5, advances.filter((a) => a.name === 'Кость комбо').length)
+    Math.min(
+      5,
+      Math.max(0, Math.trunc(initial) || 0) +
+        advances.filter((a) => a.name === 'Кость комбо').length,
+    )
   ];
 export function isFighter(hero: Hero, cards: Card[]) {
   return cards.some(
@@ -172,6 +176,26 @@ export const plus = (target: string, amount = 1, scale = '') => ({
   amount,
   scale,
 });
+export function configured(stored: Rule | undefined, preset: Rule): Rule {
+  if (!stored) return preset;
+  const half = preset.effects.find((e) => e.scale === 'Половина Проворности');
+  const effects = half
+    ? stored.effects.map((e) =>
+        e.target === 'Уклонение' && e.amount === 1 && !e.scale && !e.condition
+          ? half
+          : e,
+      )
+    : stored.effects;
+  const actions = preset.abilities?.some((a) => a.id === 'tusks')
+    ? stored.actions?.filter((a) => a.label !== 'Бивни')
+    : stored.actions;
+  return {
+    ...stored,
+    effects,
+    actions,
+    abilities: stored.abilities ?? preset.abilities,
+  };
+}
 export function defaults(id: string, item?: Item, card?: Card): Rule {
   const key = item ? 'gear/' + item.id : id;
   const preset =
@@ -322,9 +346,7 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
   function cardRule(card: Card) {
     const stored = hero.rules?.[card.id];
     const preset = defaults(card.id, undefined, card);
-    const rule = stored
-      ? { ...stored, abilities: stored.abilities ?? preset.abilities }
-      : preset;
+    const rule = configured(stored, preset);
     if (
       rule.handDomain &&
       hand.filter((c) => c.domain === rule.handDomain).length < 4
@@ -583,7 +605,13 @@ export function calculate(base: Hero['values'], active: Source[]) {
           e.scale === 'Мастерство'
         )
           continue;
-        const value = e.amount * (e.scale ? Number(snapshot[e.scale] || 0) : 1);
+        const value =
+          e.amount *
+          (e.scale === 'Половина Проворности'
+            ? Math.floor(Number(snapshot.Проворность || 0) / 2)
+            : e.scale
+              ? Number(snapshot[e.scale] || 0)
+              : 1);
         lines.push({ id: s.id, source: s.title, target: e.target, value });
         values[e.target] = String(Number(values[e.target] || 0) + value);
       }

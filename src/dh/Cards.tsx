@@ -1,3 +1,4 @@
+import { domainHand, placeCards } from './hand';
 import { CardGallery } from './CardPicker';
 import { Effects } from './Effects';
 import { useState } from 'react';
@@ -20,6 +21,8 @@ export function Cards({
   const [selectedId, show] = useState<string>();
   const selected = cards.find((c) => c.id === selectedId);
   const [draft, edit] = useState<Card>();
+  const hand = domainHand(hero, cards);
+  const [swap, chooseSwap] = useState('');
   const custom = hero.custom ?? [];
   const own = (id: string) => custom.some((c) => c.id === id);
   const [page, go] = useState(0);
@@ -38,6 +41,7 @@ export function Cards({
       ),
   );
   function switchTo(m: string) {
+    chooseSwap('');
     setMode(m);
     search('');
     go(0);
@@ -54,9 +58,7 @@ export function Cards({
         save={(card) => {
           update({
             custom: merge(custom, [card]),
-            cards: hero.cards.includes(card.id)
-              ? hero.cards
-              : [...hero.cards, card.id],
+            ...placeCards(hero, [card, ...cards], [card.id]),
           });
           edit(undefined);
           switchTo(hero.vault.includes(card.id) ? 'Запас' : 'В игре');
@@ -66,6 +68,7 @@ export function Cards({
     );
   if (selected) {
     const { id, title, info, body, path } = selected;
+    const full = selected.kind === 'domain-card' && hand.length >= 5;
     const owned = hero.cards.includes(id);
     const stored = hero.vault.includes(id);
     const without = hero.vault.filter((x) => x !== id);
@@ -76,6 +79,23 @@ export function Cards({
     }
     return (
       <>
+        {stored && full && (
+          <label>
+            Рука заполнена · отправить в запас
+            <select
+              aria-label="Заменить карту"
+              value={swap}
+              onChange={(e) => chooseSwap(e.target.value)}
+            >
+              <option value="">Выберите карту</option>
+              {hand.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="row">
           <button onClick={() => show(undefined)}>
             <ArrowLeft />
@@ -84,8 +104,18 @@ export function Cards({
           {owned ? (
             <>
               <button
+                disabled={stored && full && !hand.some((c) => c.id === swap)}
                 onClick={() => {
-                  updatePlacement({ vault: stored ? without : [...without, id] });
+                  if (stored && full) {
+                    const modes = { ...hero.modes };
+                    delete modes[swap];
+                    delete modes[id];
+                    update({ vault: [...without, swap], modes });
+                    chooseSwap('');
+                  } else
+                    updatePlacement({
+                      vault: stored ? without : [...without, id],
+                    });
                   switchTo(stored ? 'В игре' : 'Запас');
                 }}
               >
@@ -109,12 +139,13 @@ export function Cards({
             <button
               className="gold"
               onClick={() => {
-                update({ cards: [...hero.cards, id] });
+                update(placeCards(hero, cards, [id]));
+                if (full) switchTo('Запас');
                 show(undefined);
               }}
             >
               <Plus />
-              Добавить
+              {full ? 'Добавить в запас' : 'Добавить'}
             </button>
           )}
         </div>
@@ -172,6 +203,17 @@ export function Cards({
         </button>
       </div>
       <small role="status">{status}</small>
+      <strong>Домены в руке · {hand.length}/5</strong>
+      {hand.length > 5 && <small>Перенесите лишние карты в запас</small>}
+      {!catalog && mode === 'В игре' && (
+        <div className="chips">
+          {hand.map((c) => (
+            <button key={c.id} onClick={() => show(c.id)}>
+              {c.title}
+            </button>
+          ))}
+        </div>
+      )}
       {catalog && (
         <div className="row">
           <select

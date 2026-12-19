@@ -1,3 +1,4 @@
+import { domainHand, placeCards } from './hand';
 import { CardPicker } from './CardPicker';
 import { useState } from 'react';
 import { traits, type Editor } from './model';
@@ -122,7 +123,7 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
         Уровень: String(Math.max(actual, entry.level)),
       },
       advances: [...log, { ...entry, ids }],
-      cards: [...hero.cards, ...ids],
+      ...placeCards(hero, cards, ids),
     });
     reset();
     pick(0);
@@ -191,6 +192,17 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
     !current.some((x) => x.name === 'Карта за уровень');
   return (
     <>
+      <small>
+        Домен в руке · {domainHand(hero, cards).length}/5{' '}
+        {domainHand(hero, cards).length >= 5
+          ? ' · Новые карты идут в запас'
+          : ''}
+      </small>
+      {last?.ids?.some((id) => hero.vault.includes(id)) && (
+        <strong role="status">
+          Карта в запасе · сменить руку можно в «Картах»
+        </strong>
+      )}
       {selectable.length > 1 && (
         <select
           aria-label="Уровень для распределения"
@@ -206,10 +218,11 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
         </select>
       )}
       <strong>
-        Уровень {level} · Ранг {rank} · Очки {left} / {level === 1 ? 0 : 2}
+        Уровень {level} · Ранг {rank} · Очки {left} /{' '}
+        {level <= (hero.startLevel ?? 1) ? 0 : 2}
       </strong>
       {last?.level === level && <Changes id={'advance/' + (log.length - 1)} />}
-      {level === 1 ? (
+      {level === 1 || level === (hero.startLevel ?? 1) ? (
         <small>
           На новом уровне вы получите два выбора, карту домена и при смене ранга
           — опыт +2 и Мастерство +1.
@@ -217,8 +230,14 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
       ) : (
         <>
           <small>
-            {fighter && 'Кость комбо d' + comboDie(log) + ' · '}Отмечено в
-            ранге: {used.join(', ') || '—'}
+            {fighter &&
+              'Кость комбо d' +
+                comboDie(
+                  log,
+                  Number(hero.values['Кость комбо на старте'] || 0),
+                ) +
+                ' · '}
+            Отмечено в ранге: {used.join(', ') || '—'}
           </small>
           {multi && <small>Мультикласс · {multi.choices.join(' · ')}</small>}
           {freeDue && (

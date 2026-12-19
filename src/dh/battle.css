@@ -1,0 +1,213 @@
+.quickWeapons,
+.phase,
+.battleNav,
+.battleDamage {
+  display: flex;
+  gap: 5px;
+  align-items: stretch;
+  min-width: 0;
+}
+.quickWeapons {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.dh .quickWeapons button {
+  flex: 1 0 auto;
+  font-size: 14px;
+}
+.dh .strike,
+.dh .battleDamage button:first-child {
+  justify-content: space-between;
+  gap: 4px;
+}
+.dh .battleDamage button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.dh .battleDamage button,
+.dh .phase button,
+.dh .battleNav button {
+  font-size: 13px;
+  padding: 5px;
+  line-height: 1.16;
+  overflow-wrap: normal;
+}
+.dh .battleDamage button:first-child b,
+.dh .strike b {
+  font: 600 15px system-ui;
+}
+.dh .battleDamage button:first-child b {
+  color: var(--gold);
+}
+.phase {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.phase:not(:has(button)) {
+  display: none;
+}
+.phase > small {
+  width: 23%;
+}
+.dh .phase button {
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.dh .phase button small {
+  font-size: 12px;
+  color: inherit;
+}
+.dh .fullAbility {
+  display: block;
+}
+.battleNav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.battleNav button:last-child {
+  grid-column: 1/-1;
+  color: var(--gold);
+}
+.dh .returnBattle,
+.paperNav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #102129;
+  color: var(--gold);
+}
+.paperNav {
+  top: auto;
+  bottom: 0;
+  padding: 4px 0;
+}
+.dh .content:has(.quickWeapons),
+.dh .content:has(.battleNav) {
+  gap: 5px;
+}
+.dh .content:has(.paperNav) label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.dh .content:has(.paperNav) :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .dh .battleDamage button:first-child {
+    flex-direction: column;
+    justify-content: center;
+  }
+  .dh .battleDamage button:nth-child(n + 2) {
+    max-width: 74px;
+  }
+  .dh .battleDamage button:first-child b {
+    font-size: 14px;
+  }
+}
+
+.dh button:is(.gold, [aria-pressed='true']):enabled:is(:hover, :focus-visible) {
+  background: var(--gold);
+  color: #172530;
+  outline: 2px solid #fff2d8;
+  outline-offset: -3px;
+}
+@media (max-height: 700px) {
+  .dh:has(.battleNav) .meter {
+    padding: 2px 4px;
+  }
+  .dh:has(.battleNav) .meter button {
+    min-height: 34px;
+  }
+  .dh .battleNav button {
+    min-height: 36px;
+  }
+  .dh .phase button {
+    min-height: 40px;
+  }
+  .dh .quickWeapons button {
+    font-size: 13px;
+    padding: 4px;
+  }
+}
+@media (max-width: 355px) {
+  .dh .phase > small {
+    font-size: 11px;
+  }
+  .dh .phase button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+  .dh .quickWeapons button {
+    font-size: 12px;
+  }
+  .dh .battleDamage button:nth-child(n + 2) {
+    max-width: 65px;
+    font-size: 12px;
+  }
+}
+
+@media (max-height: 630px) {
+  .dh:has(.battleNav) .meter {
+    position: relative;
+    padding: 0 3px;
+  }
+  .dh:has(.battleNav) .meter strong {
+    position: absolute;
+    top: 2px;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+    font-size: 11px;
+  }
+  .dh:has(.battleNav) .meter strong svg {
+    display: none;
+  }
+  .dh:has(.battleNav) .meter b {
+    padding-top: 13px;
+    font-size: 18px;
+  }
+  .dh:has(.battleNav) .meter button {
+    min-height: 36px;
+  }
+  .dh .content:has(.battleNav) {
+    gap: 4px;
+  }
+  .dh .battleNav {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 4px;
+  }
+  .dh .battleNav button:last-child {
+    grid-column: span 2;
+  }
+  .dh .battleNav button {
+    font-size: 12px;
+    min-height: 35px;
+    padding: 3px;
+  }
+  .dh .quickWeapons button {
+    min-height: 36px;
+  }
+  .dh .quickWeapons:has(> button:nth-child(3):last-child) button {
+    flex: 1 1 0;
+    white-space: normal;
+  }
+  .dh .strike {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .dh .phase button {
+    min-height: 36px;
+  }
+  .dh .battleDamage button {
+    min-height: 40px;
+    padding: 3px;
+  }
+  .dh .battleDamage button:first-child b {
+    font-size: 13px;
+  }
+}

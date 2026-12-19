@@ -1,6 +1,8 @@
+import { calculate, sources } from './rules';
+import { armorValues } from './gear';
 import { CardPicker } from './CardPicker';
 import { StartingGear } from './StartingGear';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Choice } from './Choice';
 import { fresh, traits, type Hero } from './model';
 import type { Card } from './catalog';
@@ -33,8 +35,12 @@ export function Creation({
   finish: (h: Hero) => void;
   cancel: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const [draft, save] = useState(initial);
   const { step, picks, values, gear } = draft;
+  useEffect(() => {
+    heading.current?.closest('.content')?.scrollTo(0, 0);
+  }, [step]);
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(draft));
@@ -89,7 +95,7 @@ export function Creation({
           : true;
   const defense = klass?.body.match(/Уклонение\s+(\d+)/)?.[1];
   const hp = klass?.body.match(/Ячейки Ран\s+(\d+)/i)?.[1];
-  function done() {
+  function build() {
     const hero = fresh();
     for (let i = 0; i < 4; i++)
       hero.values[headings[i]] =
@@ -106,6 +112,20 @@ export function Creation({
     hero.gear = items
       .filter((x) => gear.includes(x.id))
       .map((x) => ({ ...x, active: true }));
+    return hero;
+  }
+  const preview = step === 9 ? build() : undefined;
+  const totals = preview
+    ? calculate(
+        {
+          ...preview.values,
+          ...armorValues(preview.values, preview.gear ?? []),
+        },
+        sources(preview, cards, preview.gear ?? []),
+      ).values
+    : undefined;
+  function done() {
+    const hero = build();
     try {
       localStorage.removeItem(key);
     } catch {
@@ -115,7 +135,7 @@ export function Creation({
   }
   return (
     <>
-      <h2>
+      <h2 ref={heading}>
         {headings[step]} · {step + 1}/{headings.length}
       </h2>
       {step < 4 && (
@@ -205,7 +225,8 @@ export function Creation({
         <article>
           {values.Имя || 'Герой'} · {klass?.title}
           <p>
-            Уровень 1 · Уклонение {defense ?? 10} · Здоровье {hp ?? 6}
+            Уровень 1 · Уклонение {totals?.Уклонение} · Здоровье{' '}
+            {totals?.['Здоровье макс.']}
           </p>
           {cards
             .filter((c) => picks.includes(c.id))

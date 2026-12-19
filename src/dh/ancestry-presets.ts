@@ -1,3 +1,4 @@
+import { draft, newPart } from './abilities.ts';
 import type { Rule } from './rules';
 
 const a = (
@@ -124,16 +125,20 @@ export const ancestryPresets: Record<string, Rule> = {
     ],
   ),
   'ancestry/clank': rule(['Поддержка']),
-  'ancestry/orc': rule(
-    ['Защита', 'Атака'],
-    [
-      a(
-        'Бивни',
-        'После успешной атаки вплотную бросьте дополнительный d6 урона.',
-        'Надежда',
-      ),
+  'ancestry/orc': {
+    ...rule(['Защита', 'Атака']),
+    abilities: [
+      {
+        ...draft('Бивни', 'tusks'),
+        timing: 'При попадании',
+        duration: 'До урона',
+        cost: 'Надежда',
+        price: 1,
+        requirement: 'Успешная атака по цели вплотную',
+        parts: [newPart()],
+      },
     ],
-  ),
+  },
   'ancestry/halfling': rule(['Поддержка', 'Реакция']),
   'ancestry/ribbet': rule(['Атака', 'Исследование']),
   'ancestry/faun': rule(

@@ -2,6 +2,7 @@ import { actionCost, recoverResource } from './action-cost';
 import { Progress } from './Progress';
 import { Creation } from './Creation';
 import { expire, running } from './abilities';
+import { Paper } from './Paper';
 import { Actions } from './Effects';
 import { resetCounters } from './rest';
 import {
@@ -130,7 +131,7 @@ function Fields({
                   .map((c) => c.title)
                   .sort((a, b) => a.localeCompare(b, 'ru'))
               : undefined;
-        if (k === 'Уровень' && hero.advances?.length)
+        if (k === 'Уровень' && (hero.advances?.length || hero.startLevel))
           return (
             <label key={k}>
               Уровень
@@ -411,6 +412,7 @@ type Panel =
   | keyof typeof tabs
   | keyof typeof sections
   | 'Персонажи'
+  | 'Перенос с бумаги'
   | 'Новый персонаж'
   | 'Создание персонажа';
 export default function Sheet() {
@@ -422,6 +424,7 @@ export default function Sheet() {
   const [panel, open] = useState<Panel>();
   const [trait, pick] = useState(traits[0]);
   const [attack, aim] = useState(false);
+  const [selectedWeapon, selectWeapon] = useState('');
   const [selectedAttackBonus, setAttackBonus] = useState(0);
   const revision = useRef(0);
   useEffect(() => {
@@ -444,6 +447,7 @@ export default function Sheet() {
       </div>
     );
   function commit(next: Hero) {
+    if (next.id !== hero?.id) selectWeapon('');
     if (
       Object.values(next.rules ?? {}).some((r) =>
         r.abilities?.some((a) => a.active),
@@ -516,6 +520,9 @@ export default function Sheet() {
           <section className="drawer" key={panel}>
             <div className="row">
               <h2>{panel}</h2>
+              {panel === 'Бросок' && attack && (
+                <button onClick={() => open('Действия')}>К урону</button>
+              )}
               <button aria-label="Закрыть" onClick={() => open(undefined)}>
                 <X />
               </button>
@@ -530,6 +537,9 @@ export default function Sheet() {
                     >
                       Создать пошагово
                     </button>
+                    <button onClick={() => open('Перенос с бумаги')}>
+                      Перенести с бумаги · любой уровень
+                    </button>
                     <button
                       onClick={() => {
                         commit(fresh());
@@ -539,6 +549,15 @@ export default function Sheet() {
                       Заполнить самостоятельно
                     </button>
                   </>
+                ) : panel === 'Перенос с бумаги' ? (
+                  <Paper
+                    cards={cards}
+                    items={equipment.items}
+                    finish={(h) => {
+                      commit(h);
+                      open(undefined);
+                    }}
+                  />
                 ) : panel === 'Создание персонажа' ? (
                   <Creation
                     cards={cards}
@@ -553,10 +572,20 @@ export default function Sheet() {
                   <Progress {...editor} cards={cards} />
                 ) : panel === 'Действия' ? (
                   <Actions
+                    selected={selectedWeapon}
+                    select={selectWeapon}
+                    gear={gear}
                     editor={editor}
                     active={active}
                     result={result}
-                    combo={isFighter(hero, cards) ? comboDie(hero.advances) : 0}
+                    combo={
+                      isFighter(hero, cards)
+                        ? comboDie(
+                            hero.advances,
+                            Number(hero.values['Кость комбо на старте'] || 0),
+                          )
+                        : 0
+                    }
                     dimLight={!!hero.dimLight}
                     modes={hero.modes ?? {}}
                     endMode={(id, ids, event) => {

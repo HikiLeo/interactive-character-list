@@ -1,6 +1,7 @@
+import { QuickWeapons, attackDice } from './Battle';
 import { Builder } from './Builder';
 import { AbilityButtons } from './AbilityButtons';
-import { running } from './abilities';
+import { running, describe } from './abilities';
 import type { ActionResource } from './action-cost';
 import { CardAction } from './CardAction';
 import { Damage } from './Damage';
@@ -12,6 +13,7 @@ import { Choice } from './Choice';
 import { traits, type Editor } from './model';
 import {
   defaults,
+  configured,
   plus,
   signed,
   tags,
@@ -50,7 +52,7 @@ export function EffectInput({
         <Choice
           label="Множитель"
           value={scale}
-          options={[...traits, 'Уровень']}
+          options={[...traits, 'Уровень', 'Половина Проворности']}
           empty="1"
           onChange={select}
         />
@@ -90,9 +92,7 @@ export function Effects({
   const [counterMax, maxCounter] = useState('1');
   const preset = defaults(id, item, card);
   const stored = hero.rules?.[id];
-  const data = stored
-    ? { ...stored, abilities: stored.abilities ?? preset.abilities }
-    : preset;
+  const data = configured(stored, preset);
   function save(patch: Partial<Rule>) {
     update({ rules: { ...hero.rules, [id]: { ...data, ...patch } } });
   }
@@ -109,6 +109,7 @@ export function Effects({
   }
   return (
     <>
+      <Changes id={id} />
       <Builder
         name={item?.title || card?.title || id}
         list={data.abilities ?? []}
@@ -130,7 +131,7 @@ export function Effects({
                   ? 'Бонусы выключены · верните карту в игру'
                   : 'Карта в игре'}
           </small>
-          <Changes id={id} />
+
           <div className="chips">
             {[...all].map((t) => (
               <button
@@ -244,6 +245,9 @@ export function Effects({
   );
 }
 export function Actions({
+  gear,
+  selected,
+  select,
   editor,
   active,
   result,
@@ -257,6 +261,9 @@ export function Actions({
   modes,
   endMode,
 }: {
+  selected: string;
+  select: (id: string) => void;
+  gear: Item[];
   editor: Editor;
   active: Source[];
   result: ReturnType<typeof calculate>;
@@ -276,10 +283,11 @@ export function Actions({
   modes: Record<string, string>;
   endMode: (id?: string, ids?: string[], event?: string) => void;
 }) {
+  const [view, changeView] = useState('Бой');
   const [tag, pick] = useState('Атака');
   const [alternateTrait, setAlternateTrait] = useState('');
   const [precisionTrait, setPrecisionTrait] = useState('Искусность');
-  const [selected, select] = useState('');
+
   const [close, set] = useState(false);
   const armed = (id: string) =>
     active.some((s) => s.id === id) ? modes[id] : undefined;
@@ -330,71 +338,40 @@ export function Actions({
     );
   return (
     <>
-      <AbilityButtons active={active} editor={editor} values={v} />
-      {running(active).some((a) => a.duration === 'До конца атаки') && (
-        <button onClick={() => endMode(undefined, [], 'До конца атаки')}>
-          Промах · завершить атаку
+      {view !== 'Бой' && (
+        <button className="returnBattle" onClick={() => changeView('Бой')}>
+          ‹ К бою · {view}
         </button>
       )}
-      <details className="reserve">
-        <summary>Отдых и сессия</summary>
-        <div className="stack">
-          {(
-            [
-              ['short', 'Короткий отдых'],
-              ['long', 'Продолжительный отдых'],
-              ['session', 'Новая сессия'],
-            ] as const
-          ).map(([event, label]) => (
-            <button
-              key={event}
-              onClick={() => {
-                if (confirm(label + ' · сбросить соответствующие счётчики?'))
-                  rest(event);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </details>
-      {Object.keys(modes).length > 0 && (
-        <button onClick={() => endMode()}>
-          Завершить все формы и временные эффекты
-        </button>
+      {view === 'Бой' && (
+        <QuickWeapons
+          gear={gear}
+          editor={editor}
+          fighter={!!combo}
+          choose={select}
+        />
       )}
-      <button aria-pressed={dimLight} onClick={toggleLight}>
-        Полумрак или темнота
-      </button>
-      <div className="chips">
-        {filters.map((t) => (
-          <button key={t} aria-pressed={t === tag} onClick={() => pick(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
-      {tag === 'Атака' && (
+      {view === 'Бой' && (
         <>
           {weapon ? (
-            <select
-              aria-label="Оружие"
-              value={weapon.id}
-              onChange={(e) => select(e.target.value)}
-            >
-              {weapons.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.title} · {w.range}
-                </option>
-              ))}
-            </select>
+            weapons.length > 1 ? (
+              <select
+                aria-label="Оружие"
+                value={weapon.id}
+                onChange={(e) => select(e.target.value)}
+              >
+                {weapons.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.title} · {w.range}
+                  </option>
+                ))}
+              </select>
+            ) : null
           ) : (
             <button aria-pressed={close} onClick={() => set(!close)}>
               Вплотную · {close ? 'да' : 'нет'}
             </button>
           )}
-          <strong>
-            Урон {weapon?.damage} {signed(damage)} · Мастерство {v.Мастерство}
-          </strong>
           {weapon && versatile && (
             <Choice
               label="Характеристика атаки"
@@ -415,7 +392,7 @@ export function Actions({
           )}
           {attackTrait && (
             <button
-              className="gold"
+              className="gold strike"
               disabled={
                 weapon?.id === 'linked/ribbet' &&
                 Number(v.Стресс || 0) >= Number(v['Стресс макс.'] || 0)
@@ -428,8 +405,16 @@ export function Actions({
                 roll(attackTrait, attackBonus);
               }}
             >
-              Атака · {attackTrait}{' '}
-              {signed(Number(v[attackTrait] || 0) + attackBonus)}
+              <span>Атака · {attackTrait}</span>
+              <b>
+                {attackDice(
+                  active,
+                  dimLight,
+                  modes,
+                  Number(v['Кость гибридной формы'] || 0),
+                )}{' '}
+                {signed(Number(v[attackTrait] || 0) + attackBonus)}
+              </b>
             </button>
           )}
           {
@@ -456,79 +441,208 @@ export function Actions({
           }
         </>
       )}
-      <details className="reserve">
-        <summary>Расчёт бонусов · {lines.length}</summary>
-        {lines.map((l, i) => (
-          <p key={i}>
-            {l.target} {signed(l.value)} · {l.source}
-            {l.target === 'Урон вплотную' && !nearby ? ' (вне дистанции)' : ''}
-            {l.target === 'Урон основного оружия вплотную' &&
-            (!nearby || weapon?.slot !== 'main')
-              ? ' (не применяется к выбранной атаке)'
-              : ''}
-          </p>
-        ))}
-      </details>
-      {!list.length && (
-        <small>
-          Добавьте тег в разделе «Бонусы и теги» карты или предмета.
-        </small>
-      )}
-      {list.map((s) => (
-        <details className="reserve" key={s.id}>
-          <summary>{s.title}</summary>
-          <article>{s.body || 'Нет описания'}</article>
-          {modes[s.id] && (
-            <button onClick={() => endMode(s.id)}>Завершить эффект</button>
-          )}
-          {s.linkedItems?.map((item) => (
-            <small key={item}>Связанный предмет · {item}</small>
-          ))}
-          {s.actions?.map((action) => (
-            <CardAction
-              key={action.label}
-              action={action}
+      {view === 'Бой' && (
+        <>
+          <div className="phase">
+            <small>До атаки</small>
+            <AbilityButtons
+              phase="before"
+              active={active}
+              editor={editor}
               values={v}
-              unavailable={
-                (!!action.track &&
-                  !!s.counter &&
-                  s.counter.value >= s.counter.max) ||
-                (action.mode === 'rage' && modes[s.id] === 'rage2')
-              }
-              apply={(amount) =>
-                spend(
-                  action.cost,
-                  amount,
-                  action.track ? s : undefined,
-                  action,
-                  s,
-                )
-              }
             />
-          ))}
-          {s.counter && (
-            <div className="row">
+            {running(active).some((a) => a.duration === 'До конца атаки') &&
+              !running(active).some((a) => a.duration === 'До урона') && (
+                <button
+                  onClick={() => endMode(undefined, [], 'До конца атаки')}
+                >
+                  Промах
+                </button>
+              )}
+          </div>
+          <div className="phase">
+            <small>Попадание</small>
+            <AbilityButtons
+              phase="hit"
+              active={active}
+              editor={editor}
+              values={v}
+            />
+          </div>
+
+          <div className="battleNav">
+            {[
+              'Защита',
+              'Все способности',
+              'Отдых',
+              'Другие действия',
+              'Бонусы',
+            ].map((t) => (
               <button
-                aria-label="Уменьшить"
-                disabled={s.counter.value <= 0}
-                onClick={() => count(s, s.counter!.value - 1)}
+                key={t}
+                onClick={() => {
+                  pick(
+                    t === 'Защита'
+                      ? 'Защита'
+                      : t === 'Другие действия'
+                        ? 'Поддержка'
+                        : 'Все',
+                  );
+                  changeView(t);
+                }}
               >
-                −
+                {t === 'Бонусы' ? 'Расчёт бонусов · ' + lines.length : t}
               </button>
-              <span>
-                {s.counter.label} {s.counter.value}/{s.counter.max}
-              </span>
-              <button
-                aria-label="Увеличить"
-                disabled={s.counter.value >= s.counter.max}
-                onClick={() => count(s, s.counter!.value + 1)}
-              >
-                +
-              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {view === 'Отдых' && (
+        <>
+          {' '}
+          <details open className="reserve">
+            <summary>Отдых и сессия</summary>
+            <div className="stack">
+              {(
+                [
+                  ['short', 'Короткий отдых'],
+                  ['long', 'Продолжительный отдых'],
+                  ['session', 'Новая сессия'],
+                ] as const
+              ).map(([event, label]) => (
+                <button
+                  key={event}
+                  onClick={() => {
+                    if (
+                      confirm(label + ' · сбросить соответствующие счётчики?')
+                    )
+                      rest(event);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+          </details>
+          {Object.keys(modes).length > 0 && (
+            <button onClick={() => endMode()}>
+              Завершить все формы и временные эффекты
+            </button>
           )}
+        </>
+      )}
+      {view === 'Бонусы' && (
+        <details open className="reserve">
+          <summary>Расчёт бонусов · {lines.length}</summary>
+          {running(active).map((a) => (
+            <p key={a.id}>
+              {a.name} · {a.parts.map(describe).join(' · ')}
+            </p>
+          ))}
+          {lines.map((l, i) => (
+            <p key={i}>
+              {l.target} {signed(l.value)} · {l.source}
+              {l.target === 'Урон вплотную' && !nearby
+                ? ' (вне дистанции)'
+                : ''}
+              {l.target === 'Урон основного оружия вплотную' &&
+              (!nearby || weapon?.slot !== 'main')
+                ? ' (не применяется к выбранной атаке)'
+                : ''}
+            </p>
+          ))}
         </details>
-      ))}
+      )}
+      {['Все способности', 'Защита', 'Другие действия'].includes(view) && (
+        <>
+          {view === 'Другие действия' && (
+            <button aria-pressed={dimLight} onClick={toggleLight}>
+              Полумрак или темнота
+            </button>
+          )}
+          <div className="chips">
+            {filters.map((t) => (
+              <button key={t} aria-pressed={t === tag} onClick={() => pick(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <AbilityButtons
+            active={
+              view === 'Защита'
+                ? active.map((s) => ({
+                    ...s,
+                    abilities: s.abilities?.filter(
+                      (a) => a.timing === 'Защита',
+                    ),
+                  }))
+                : list
+            }
+            editor={editor}
+            values={v}
+          />
+          {!list.length && (
+            <small>
+              Добавьте тег в разделе «Бонусы и теги» карты или предмета.
+            </small>
+          )}
+          {list.map((s) => (
+            <details className="reserve" key={s.id}>
+              <summary>{s.title}</summary>
+              <article>{s.body || 'Нет описания'}</article>
+              {modes[s.id] && (
+                <button onClick={() => endMode(s.id)}>Завершить эффект</button>
+              )}
+              {s.linkedItems?.map((item) => (
+                <small key={item}>Связанный предмет · {item}</small>
+              ))}
+              {s.actions?.map((action) => (
+                <CardAction
+                  key={action.label}
+                  action={action}
+                  values={v}
+                  unavailable={
+                    (!!action.track &&
+                      !!s.counter &&
+                      s.counter.value >= s.counter.max) ||
+                    (action.mode === 'rage' && modes[s.id] === 'rage2')
+                  }
+                  apply={(amount) =>
+                    spend(
+                      action.cost,
+                      amount,
+                      action.track ? s : undefined,
+                      action,
+                      s,
+                    )
+                  }
+                />
+              ))}
+              {s.counter && (
+                <div className="row">
+                  <button
+                    aria-label="Уменьшить"
+                    disabled={s.counter.value <= 0}
+                    onClick={() => count(s, s.counter!.value - 1)}
+                  >
+                    −
+                  </button>
+                  <span>
+                    {s.counter.label} {s.counter.value}/{s.counter.max}
+                  </span>
+                  <button
+                    aria-label="Увеличить"
+                    disabled={s.counter.value >= s.counter.max}
+                    onClick={() => count(s, s.counter!.value + 1)}
+                  >
+                    +
+                  </button>
+                </div>
+              )}
+            </details>
+          ))}
+        </>
+      )}
     </>
   );
 }

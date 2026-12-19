@@ -69,7 +69,7 @@ export const domainPresets: Record<string, Rule> = {
     ),
     counter: uses('Манёвр', 'short'),
   },
-  'domain-card/untouchable': card(['Защита']),
+  'domain-card/untouchable': {...card(['Защита']),effects:[{target:'Уклонение',amount:1,scale:'Половина Проворности'}]},
   'domain-card/i-see-it-coming': card(
     ['Защита', 'Реакция'],
     spend(

@@ -1,7 +1,7 @@
 import type { Hero } from './model';
 
 export function remaining(hero: Hero, level: number) {
-  if (level < 2) return 0;
+  if (level <= (hero.startLevel ?? 1)) return 0;
   return (
     2 -
     (hero.advances ?? [])
@@ -27,7 +27,10 @@ export function undoPlan(hero: Hero, index: number) {
   );
   const patch: Partial<Hero> = {
     advances,
-    startLevel: advances.length ? hero.startLevel : undefined,
+    startLevel:
+      advances.length || (hero.startLevel ?? 1) > 1
+        ? hero.startLevel
+        : undefined,
     cards: hero.cards.filter((id) => !removed.has(id)),
     vault: hero.vault.filter((id) => !removed.has(id)),
   };

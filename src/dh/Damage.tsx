@@ -1,7 +1,7 @@
 import type { Part } from './abilities';
 import { useState } from 'react';
 import { signed } from './rules';
-import { damageRoll, damageTotal } from './damage-roll';
+import { damageRoll, damageTotal, groupDice } from './damage-roll';
 const die = (sides: number) => 1 + Math.floor(Math.random() * sides);
 export function Damage({
   parts,
@@ -56,7 +56,7 @@ export function Damage({
           Перебросить 1 и 2
         </button>
       )}
-      <div className="row">
+      <div className="battleDamage">
         {parsed && (
           <button
             onClick={() => {
@@ -85,28 +85,36 @@ export function Damage({
               consume?.();
             }}
           >
-            Урон · {parsed.label}
-            {extraD4 > 0 ? ' + ' + extraD4 + 'd4' : ''}
-            {hybridDie > 0 ? ' + d' + hybridDie : ''}
-            {extraDice.map((p) => ' + ' + p.amount + p.die).join('')}
-            {bonus + parsed.flat ? ' ' + signed(bonus + parsed.flat) : ''}
-            {doubled ? ' × 2 (весь урон)' : ''}
-            {magic ? ' · Магический' : ''}
+            <span>Урон</span>
+            <b>
+              {groupDice(parsed.label, extraDice, extraD4, hybridDie)}
+              {bonus + parsed.flat ? ' ' + signed(bonus + parsed.flat) : ''}
+              {doubled ? ' × 2 (весь урон)' : ''}
+              {magic ? ' · Магический' : ''}
+            </b>
           </button>
         )}
         {parsed && (
           <button
+            aria-label="Урон брошен вручную"
             onClick={() => {
               show('Урон брошен вручную');
               consume?.();
             }}
           >
-            Урон брошен вручную
+            Вручную
           </button>
         )}
         {combo > 0 && (
           <button
+            title="Отметьте стресс вручную и прибавьте результат к урону"
             onClick={() => {
+              if (
+                !confirm(
+                  'Комбо · отметьте 1 стресс вручную. Прибавьте результат к урону. Бросить?',
+                )
+              )
+                return;
               const dice = [die(combo)];
               do {
                 dice.push(die(combo));
@@ -118,11 +126,7 @@ export function Damage({
           </button>
         )}
       </div>
-      {combo > 0 && (
-        <small>
-          Для комбо отметьте стресс вручную. Результат прибавьте к урону.
-        </small>
-      )}
+
       {result && <strong role="status">{result}</strong>}
     </>
   );

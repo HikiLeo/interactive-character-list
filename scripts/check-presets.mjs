@@ -40,7 +40,7 @@ for (const [id, rule] of Object.entries(presets)) {
     rule.effects.some(
       (e) =>
         !targets.includes(e.target) ||
-        !['', 'Уровень', 'Мастерство','Стресс', ...traits].includes(e.scale) ||
+        !['', 'Уровень', 'Мастерство','Стресс', 'Половина Проворности', ...traits].includes(e.scale) ||
         !e.amount,
     )
   ) {
