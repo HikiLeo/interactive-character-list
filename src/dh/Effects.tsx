@@ -1,5 +1,6 @@
 import { Damage } from './Damage';
 import { Changes } from './Totals';
+import { resetCounters } from './rest';
 import { useState } from 'react';
 import { Choice } from './Choice';
 import { traits, type Editor } from './model';
@@ -22,6 +23,7 @@ export function EffectInput({
   const [target, pick] = useState('Уклонение');
   const [amount, set] = useState('1');
   const [scale, select] = useState('');
+  const [condition, setCondition] = useState<'' | 'unarmored' | 'unarmed'>('');
   return (
     <>
       <Choice
@@ -47,9 +49,23 @@ export function EffectInput({
           onChange={select}
         />
       </div>
+      <select
+        aria-label="Условие бонуса"
+        value={condition}
+        onChange={(e) => setCondition(e.target.value as typeof condition)}
+      >
+        <option value="">Пока источник активен</option>
+        <option value="unarmored">Без доспеха</option>
+        <option value="unarmed">Без оружия</option>
+      </select>
       <button
         disabled={!Number(amount)}
-        onClick={() => add(plus(target, Number(amount), scale))}
+        onClick={() =>
+          add({
+            ...plus(target, Number(amount), scale),
+            condition: condition || undefined,
+          })
+        }
       >
         Добавить бонус
       </button>
@@ -127,9 +143,27 @@ export function Effects({
         ))}
         <EffectInput add={(e) => save({ effects: [...data.effects, e] })} />
         {data.counter ? (
-          <button onClick={() => save({ counter: undefined })}>
-            Удалить счётчик · {data.counter.label}
-          </button>
+          <>
+            <select
+              aria-label="Сброс счётчика"
+              value={data.counter.reset ?? 'short'}
+              onChange={(e) =>
+                save({
+                  counter: {
+                    ...data.counter!,
+                    reset: e.target.value as 'short' | 'long' | 'session',
+                  },
+                })
+              }
+            >
+              <option value="short">При любом отдыхе</option>
+              <option value="long">При продолжительном отдыхе</option>
+              <option value="session">В начале сессии</option>
+            </select>
+            <button onClick={() => save({ counter: undefined })}>
+              Удалить счётчик · {data.counter.label}
+            </button>
+          </>
         ) : (
           <>
             <div className="row">
@@ -197,11 +231,13 @@ export function Actions({
   result,
   roll,
   count,
+  rest,
 }: {
   active: Source[];
   result: ReturnType<typeof calculate>;
   roll: (trait: string) => void;
   count: (source: Source, value: number) => void;
+  rest: (event: Parameters<typeof resetCounters>[1]) => void;
 }) {
   const [tag, pick] = useState('Атака');
   const [selected, select] = useState('');
@@ -225,6 +261,28 @@ export function Actions({
   const combo = active.filter((x) => x.title.endsWith('· Кость комбо')).length;
   return (
     <>
+      <details className="reserve">
+        <summary>Отдых и сессия</summary>
+        <div className="stack">
+          {(
+            [
+              ['short', 'Короткий отдых'],
+              ['long', 'Продолжительный отдых'],
+              ['session', 'Новая сессия'],
+            ] as const
+          ).map(([event, label]) => (
+            <button
+              key={event}
+              onClick={() => {
+                if (confirm(label + ' · сбросить соответствующие счётчики?'))
+                  rest(event);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </details>
       <div className="chips">
         {filters.map((t) => (
           <button key={t} aria-pressed={t === tag} onClick={() => pick(t)}>

@@ -10,6 +10,7 @@ const effect = z.object({
   target: z.string(),
   amount: z.number(),
   scale: z.string(),
+  condition: z.enum(['unarmored', 'unarmed']).optional(),
 });
 export const config = z.object({
   tags: z.array(z.string()),
@@ -19,6 +20,7 @@ export const config = z.object({
       label: z.string(),
       max: z.number().int().min(1).max(999),
       value: z.number().int().min(0),
+      reset: z.enum(['short', 'long', 'session']).optional(),
     })
     .optional(),
 });
@@ -44,6 +46,7 @@ export type Source = Rule & {
   title: string;
   body: string;
   weapon?: Item;
+  base?: Record<string, string>;
 };
 export const tags = [
   'Атака',
@@ -104,7 +107,7 @@ export function defaults(id: string, item?: Item, card?: Card): Rule {
             ? ['Защита']
             : []),
         ]
-        : [
+      : [
           ...new Set(
             detected
               .filter(([pattern]) => pattern.test(description))
@@ -116,7 +119,11 @@ export function defaults(id: string, item?: Item, card?: Card): Rule {
                         ? 'Происхождение'
                         : 'Класс',
                     ]
-                  : [],
+                  : card?.domain
+                    ? [card.domain]
+                    : card
+                      ? ['Прочее']
+                      : [],
               ),
           ),
         ],
@@ -150,7 +157,56 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
   };
   const levels =
     hero.advances?.filter((x) => x.name === 'Новый уровень').length ?? 0;
+  const equipped = (slot: Item['slot']) =>
+    gear.some((x) => x.active && x.slot === slot);
+  const bare =
+    !equipped('armor') &&
+    hero.cards.includes('domain-card/bare-bones') &&
+    !hero.vault.includes('domain-card/bare-bones') &&
+    !hero.rules?.['domain-card/bare-bones'];
+  const level = Number(hero.values.Уровень || 1);
+  const [major, severe] = [
+    [9, 19],
+    [11, 24],
+    [13, 31],
+    [15, 38],
+  ][rankOf(level) - 1];
+  const divine =
+    hero.cards.includes('subclass/divine-wielder-foundation') &&
+    !hero.vault.includes('subclass/divine-wielder-foundation');
+  const active = (rule: Rule): Rule => ({
+    ...rule,
+    effects: rule.effects.filter((e) =>
+      e.condition === 'unarmored'
+        ? !equipped('armor')
+        : e.condition === 'unarmed'
+          ? !equipped('main') && !equipped('off')
+          : true,
+    ),
+  });
   return [
+    ...(divine
+      ? gear
+          .filter(
+            (x) =>
+              x.active &&
+              x.slot !== 'armor' &&
+              ['Вплотную', 'Близко'].includes(x.range),
+          )
+          .map((weapon) => ({
+            id: 'linked/divine/' + weapon.id,
+            title: 'Духовное оружие · ' + weapon.title,
+            body: 'Вариант атаки на Средней дистанции. Оружие возвращается после атаки.',
+            tags: ['Атака'],
+            effects: [],
+            weapon: {
+              ...weapon,
+              id: 'divine/' + weapon.id,
+              title: 'Духовное оружие · ' + weapon.title,
+              range: 'Средне',
+            },
+          }))
+      : []),
     ...(unarmed
       ? [
           {
@@ -163,7 +219,23 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
           },
         ]
       : []),
-    ...(levels && !gear.some((x) => x.slot === 'armor' && x.active)
+    ...(bare
+      ? [
+          {
+            id: 'bare-bones/base',
+            title: 'Ничего лишнего',
+            body: 'Базовые пороги и броня без доспеха',
+            tags: [],
+            base: {
+              'Броня макс.': '3',
+              'Значит. урон': String(major + level),
+              'Тяж. урон': String(severe + level),
+            },
+            effects: [plus('Броня макс.', 1, 'Сила')],
+          },
+        ]
+      : []),
+    ...(levels && !bare && !equipped('armor')
       ? [
           {
             id: 'advance/thresholds',
@@ -180,7 +252,7 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
         id: c.id,
         title: c.title,
         body: c.body,
-        ...(rules[c.id] ?? defaults(c.id, undefined, c)),
+        ...active(rules[c.id] ?? defaults(c.id, undefined, c)),
       })),
     ...gear
       .filter((x) => x.active)
@@ -189,7 +261,7 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
         title: x.title,
         body: x.feature,
         weapon: x.slot === 'armor' ? undefined : x,
-        ...(rules['gear/' + x.id] ?? defaults(x.id, x)),
+        ...active(rules['gear/' + x.id] ?? defaults(x.id, x)),
       })),
     ...(hero.advances ?? []).map((a, i) => ({
       id: 'advance/' + i,
@@ -201,7 +273,11 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
   ];
 }
 export function calculate(base: Hero['values'], active: Source[]) {
-  const values = { ...base };
+  const values = Object.assign(
+    {},
+    base,
+    ...active.flatMap((s) => (s.base ? [s.base] : [])),
+  );
   const lines: { id: string; source: string; target: string; value: number }[] =
     [];
   // Characteristics are resolved first. Their modifiers use raw values to avoid cycles.

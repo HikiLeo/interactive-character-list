@@ -1,6 +1,7 @@
 import { Progress } from './Progress';
 import { Creation } from './Creation';
 import { Actions } from './Effects';
+import { resetCounters } from './rest';
 import { calculate, sources, migrate, rankOf } from './rules';
 import { Totals, StatField } from './Totals';
 import { useEffect, useState, useRef } from 'react';
@@ -462,6 +463,11 @@ export default function Sheet() {
                   <Actions
                     active={active}
                     result={result}
+                    rest={(event) =>
+                      editor.update({
+                        rules: resetCounters(hero.rules ?? {}, event),
+                      })
+                    }
                     count={(s, value) => {
                       if (s.counter)
                         editor.update({
@@ -469,7 +475,7 @@ export default function Sheet() {
                             ...hero.rules,
                             [s.id]: {
                               tags: s.tags,
-                              effects: s.effects,
+                              effects: hero.rules?.[s.id]?.effects ?? s.effects,
                               counter: { ...s.counter, value },
                             },
                           },
