@@ -2,7 +2,14 @@ import { Progress } from './Progress';
 import { Creation } from './Creation';
 import { Actions } from './Effects';
 import { resetCounters } from './rest';
-import { calculate, sources, migrate, rankOf } from './rules';
+import {
+  calculate,
+  sources,
+  migrate,
+  rankOf,
+  comboDie,
+  isFighter,
+} from './rules';
 import { Totals, StatField } from './Totals';
 import { useEffect, useState, useRef } from 'react';
 import {
@@ -463,6 +470,11 @@ export default function Sheet() {
                   <Actions
                     active={active}
                     result={result}
+                    combo={isFighter(hero, cards) ? comboDie(hero.advances) : 0}
+                    dimLight={!!hero.dimLight}
+                    toggleLight={() =>
+                      editor.update({ dimLight: !hero.dimLight })
+                    }
                     rest={(event) =>
                       editor.update({
                         rules: resetCounters(hero.rules ?? {}, event),

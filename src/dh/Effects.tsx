@@ -232,12 +232,18 @@ export function Actions({
   roll,
   count,
   rest,
+  combo,
+  dimLight,
+  toggleLight,
 }: {
   active: Source[];
   result: ReturnType<typeof calculate>;
   roll: (trait: string) => void;
   count: (source: Source, value: number) => void;
   rest: (event: Parameters<typeof resetCounters>[1]) => void;
+  combo: number;
+  dimLight: boolean;
+  toggleLight: () => void;
 }) {
   const [tag, pick] = useState('Атака');
   const [selected, select] = useState('');
@@ -258,7 +264,6 @@ export function Actions({
         tag === 'Все' ||
         (tag === 'Без тегов' ? !s.tags.length : s.tags.includes(tag)),
     );
-  const combo = active.filter((x) => x.title.endsWith('· Кость комбо')).length;
   return (
     <>
       <details className="reserve">
@@ -283,6 +288,9 @@ export function Actions({
           ))}
         </div>
       </details>
+      <button aria-pressed={dimLight} onClick={toggleLight}>
+        Полумрак или темнота
+      </button>
       <div className="chips">
         {filters.map((t) => (
           <button key={t} aria-pressed={t === tag} onClick={() => pick(t)}>
@@ -323,15 +331,11 @@ export function Actions({
               key={weapon?.id}
               formula={weapon?.damage ?? ''}
               bonus={damage}
-              mastery={Number(v.Мастерство)}
-              combo={
-                nearby &&
-                (combo ||
-                  v.Класс === 'Боец' ||
-                  active.some((s) => s.title === 'Боец'))
-                  ? 4 + combo * 2
-                  : 0
+              mastery={
+                Number(v.Мастерство) + Number(v['Мастерство урона'] || 0)
               }
+              feature={weapon?.feature}
+              combo={nearby ? combo : 0}
             />
           }
         </>

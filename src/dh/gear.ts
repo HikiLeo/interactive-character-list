@@ -5,6 +5,11 @@ import { settings, type Hero } from './model';
 export const slots = { main: 'Основное', off: 'Вторая рука', armor: 'Доспехи' };
 const str = z.string();
 export const itemSchema = z.object({
+  image: str
+    .regex(
+      /^https:\/\/(?:(?:ru\.)?daggerheart\.su\/image\/|i\.imgur\.com\/[A-Za-z0-9]+\.(?:jpeg|jpg|png|webp)$)/,
+    )
+    .optional(),
   id: str.min(1),
   title: str.min(1),
   slot: z.enum(['main', 'off', 'armor']),

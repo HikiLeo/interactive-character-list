@@ -1,25 +1,22 @@
 import { useState } from 'react';
 import { signed } from './rules';
+import { damageRoll } from './damage-roll';
 const die = (sides: number) => 1 + Math.floor(Math.random() * sides);
 export function Damage({
   formula,
+  feature,
   bonus,
   mastery,
   combo,
 }: {
   formula: string;
+  feature?: string;
   bonus: number;
   mastery: number;
   combo: number;
 }) {
   const [result, show] = useState('');
-  const parsed =
-    /^(d(?:4|6|8|10|12|20)(?:\s*\+\s*d(?:4|6|8|10|12|20))*)(?:\s*\+\s*(\d+))?$/i.exec(
-      formula,
-    );
-  const sides = parsed
-    ? [...parsed[1].matchAll(/d(\d+)/gi)].map((m) => Number(m[1]))
-    : [];
+  const parsed = damageRoll(formula, mastery, feature, die);
   function report(dice: number[], extra: number) {
     show(
       dice.join(' + ') +
@@ -32,18 +29,9 @@ export function Damage({
   return (
     <>
       <div className="row">
-        {parsed && mastery > 0 && mastery <= 100 && (
-          <button
-            onClick={() =>
-              report(
-                sides.flatMap((side) =>
-                  Array.from({ length: mastery }, () => die(side)),
-                ),
-                bonus + Number(parsed[2] || 0),
-              )
-            }
-          >
-            Урон · {sides.map((side) => mastery + 'd' + side).join(' + ')}
+        {parsed && (
+          <button onClick={() => report(parsed.roll(), bonus + parsed.flat)}>
+            Урон · {parsed.label}
           </button>
         )}
         {combo > 0 && (

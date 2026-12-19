@@ -115,6 +115,7 @@ export function Cards({
         <button onClick={() => edit(selected)}>Редактировать</button>
         <Effects key={id} hero={hero} update={update} id={id} card={selected} />
         <article>
+          <CatalogImage src={selected.image} />
           <h2>{title}</h2>
           <small>
             {own(id) && 'Своя карта · '}
@@ -263,3 +264,4 @@ export function Cards({
     </>
   );
 }
+import { CatalogImage } from './CatalogImage';

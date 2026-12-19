@@ -22,7 +22,7 @@ export function GearForm({
   const [item, set] = useState(initial);
   const armor = item.slot === 'armor';
   function field(
-    key: Exclude<keyof Item, 'custom' | 'active'>,
+    key: Exclude<keyof Item, 'custom' | 'active' | 'image'>,
     label: string,
     options?: string[],
   ) {

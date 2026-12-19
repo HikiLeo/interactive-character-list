@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { traits, type Editor } from './model';
 import { Choice } from './Choice';
 import { EffectInput } from './Effects';
-import { plus, rankOf, type Advance } from './rules';
+import { plus, rankOf, comboDie, isFighter, type Advance } from './rules';
 import { Changes } from './Totals';
 import { remaining, undoPlan } from './history';
 import type { Card } from './catalog';
@@ -44,8 +44,9 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
   const used = log
     .filter((x) => rankOf(x.level) === rank && x.name === boosts[0])
     .flatMap((x) => x.choices);
-  const combo = log.filter((x) => x.name === boosts[9]).length;
+  const fighter = isFighter(hero, cards);
   const ranks = boosts.map((name, i) => {
+    if (i === 9 && !fighter) return [];
     const valid: number[] = [];
     for (let r = rank; r >= (i >= 9 ? rank : i >= 6 ? 3 : 2); r--) {
       const spent = log.filter((x) => x.rank === r);
@@ -70,8 +71,18 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
   ];
   const secondClass = cards.find((c) => c.id === a && c.kind === 'class');
   const multi = log.find((x) => x.name === boosts[8]);
-  const primary=cards.find(c=>c.kind==='class'&&c.title===hero.values.Класс)??cards.find(c=>c.kind==='class'&&hero.cards.includes(c.id)&&!multi?.ids?.includes(c.id))
-  const access=[...(primary?.domain.split(' · ')??[]),...(multi&&multi.level<=level?[multi.choices.at(-1)??'']:[])]
+  const primary =
+    cards.find((c) => c.kind === 'class' && c.title === hero.values.Класс) ??
+    cards.find(
+      (c) =>
+        c.kind === 'class' &&
+        hero.cards.includes(c.id) &&
+        !multi?.ids?.includes(c.id),
+    );
+  const access = [
+    ...(primary?.domain.split(' · ') ?? []),
+    ...(multi && multi.level <= level ? [multi.choices.at(-1) ?? ''] : []),
+  ];
   const pair = index === 0 || index === 3;
   const list =
     index === 0
@@ -84,7 +95,7 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
       !hero.cards.includes(c.id) &&
       (index === 4 || free
         ? c.kind === 'domain-card' &&
-          (!access.length||access.includes(c.domain))&&
+          (!access.length || access.includes(c.domain)) &&
           (!domain || domain === c.domain) &&
           Number(c.level) <=
             Math.min(level, (free ? rank : options[index]) * 3 - 2)
@@ -225,8 +236,8 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
       ) : (
         <>
           <small>
-            Кость комбо d{4 + combo * 2} · Отмечено в ранге:{' '}
-            {used.join(', ') || '—'}
+            {fighter && 'Кость комбо d' + comboDie(log) + ' · '}Отмечено в
+            ранге: {used.join(', ') || '—'}
           </small>
           {multi && <small>Мультикласс · {multi.choices.join(' · ')}</small>}
           {freeDue && (

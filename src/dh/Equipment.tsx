@@ -12,6 +12,7 @@ function summary(x: Item) {
 function Details({ x, level }: { x: Item; level: number }) {
   return (
     <article className="gear-detail">
+      <CatalogImage src={x.image} />
       <small>
         {x.custom ? 'Свой предмет' : 'ru.daggerheart.su'}{' '}
         {x.tier && '· Ранг ' + x.tier}
@@ -261,3 +262,4 @@ export function Equipment({
     </>
   );
 }
+import { CatalogImage } from './CatalogImage';

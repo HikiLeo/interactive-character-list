@@ -3,6 +3,12 @@ import { z } from 'zod';
 import fallback from './cards.json';
 import { kinds, settings, type Hero } from './model';
 export const schema = z.object({
+  image: z
+    .string()
+    .regex(
+      /^https:\/\/(?:(?:ru\.)?daggerheart\.su\/image\/|i\.imgur\.com\/[A-Za-z0-9]+\.(?:jpeg|jpg|png|webp)$)/,
+    )
+    .optional(),
   id: z.string().min(1),
   kind: z.enum(Object.keys(kinds)),
   title: z.string().trim().min(1),

@@ -27,15 +27,18 @@ export function Transfer({
   const input = useRef<HTMLInputElement>(null);
   const [error, fail] = useState('');
   function download() {
-    const snapshots = cards.filter(
-      (c) =>
-        hero.cards.includes(c.id) && !hero.custom?.some((x) => x.id === c.id),
-    );
+    const snapshots = cards
+      .filter(
+        (c) =>
+          hero.cards.includes(c.id) && !hero.custom?.some((x) => x.id === c.id),
+      )
+      .map(({ image, ...card }) => card);
     const data = {
       ...hero,
+      gear: hero.gear?.map(({ image, ...item }) => item),
       format: 'dhhero',
       version: 1,
-      custom: hero.custom ?? [],
+      custom: (hero.custom ?? []).map(({ image, ...card }) => card),
       snapshots,
     };
     const link = document.createElement('a');
@@ -62,6 +65,7 @@ export function Transfer({
         rules,
         advances,
         startLevel,
+        dimLight,
       } = format.parse(JSON.parse(await file.text()));
       const available = new Set([...custom, ...snapshots].map((c) => c.id));
       if (
@@ -73,6 +77,7 @@ export function Transfer({
         rules,
         advances,
         startLevel,
+        dimLight,
         gear,
         id: crypto.randomUUID(),
         name,

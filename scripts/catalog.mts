@@ -1,5 +1,6 @@
 import { load } from 'cheerio';
 import { equipment } from './equipment.mts';
+import { catalogImage } from './image.mts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 async function page(path: string) {
@@ -93,6 +94,7 @@ export async function parseGroup(kind: string) {
       path,
       domain,
       level,
+      image: catalogImage(el.find('.image img').first().attr('src')),
     });
   }
   if (new Set(cards.map((c) => c.id)).size !== cards.length)

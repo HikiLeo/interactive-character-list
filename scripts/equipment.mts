@@ -1,4 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
+import { catalogImage } from './image.mts';
 export function equipment($: CheerioAPI) {
   const nodes = $(
     '.card.primary-weapon,.card.secondary-weapon,.card.armor',
@@ -26,6 +27,7 @@ export function equipment($: CheerioAPI) {
       id: node.attribs.id,
       slot,
       title: text('.title'),
+      image: catalogImage(el.find('.image img').first().attr('src')),
       tier: text('.tier'),
       damage,
       type,
