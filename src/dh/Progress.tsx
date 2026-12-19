@@ -4,6 +4,7 @@ import { Choice } from './Choice';
 import { EffectInput } from './Effects';
 import { plus, rankOf, type Advance } from './rules';
 import { Changes } from './Totals';
+import { remaining, undoPlan } from './history';
 import type { Card } from './catalog';
 const boosts = [
   'Две характеристики',
@@ -20,14 +21,17 @@ const boosts = [
 ];
 const limits = [3, 2, 2, 1, 1, 1, 1, 1, 1, 1, Infinity];
 export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
-  const level = Number(hero.values.Уровень || 1);
+  const actual = Number(hero.values.Уровень || 1);
+  const [level, chooseLevel] = useState(actual);
   const rank = rankOf(level);
   const log = hero.advances ?? [];
   const current = log.filter((a) => a.level === level);
-  const left =
-    level === 1 || (!current.length && hero.startLevel === level)
-      ? 0
-      : 2 - current.reduce((s, a) => s + a.cost, 0);
+  const left = remaining(hero, level);
+  const selectable = Array.from(
+    new Set([actual, ...log.map((a) => a.level), hero.startLevel ?? actual]),
+  )
+    .filter((n) => n >= 2)
+    .sort((x, y) => y - x);
   const [index, pick] = useState(0);
   const [a, first] = useState('');
   const [b, second] = useState('');
@@ -97,8 +101,11 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
   }
   function record(entry: Advance, ids: string[] = []) {
     update({
-      startLevel: hero.startLevel ?? level,
-      values: { ...hero.values, Уровень: String(entry.level) },
+      startLevel: hero.startLevel ?? actual,
+      values: {
+        ...hero.values,
+        Уровень: String(Math.max(actual, entry.level)),
+      },
       advances: [...log, { ...entry, ids }],
       cards: [...hero.cards, ...ids],
     });
@@ -111,6 +118,7 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
     const effects = [2, 5, 8].includes(n)
       ? [plus('Мастерство'), plus('Бонус ' + (r + 1), 2)]
       : [];
+    chooseLevel(n);
     record({
       name: 'Новый уровень',
       level: n,
@@ -152,6 +160,17 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
     );
   }
   const last = log.at(-1);
+  function selectLevel(n: number) {
+    chooseLevel(n);
+    reset();
+    pick(0);
+  }
+  function undo(i: number) {
+    const plan = undoPlan(hero, i);
+    if (!confirm(plan.message)) return;
+    update(plan.patch);
+    selectLevel(plan.level);
+  }
   const freeDue =
     current.some((x) => x.name === 'Новый уровень') &&
     !current.some((x) => x.name === 'Карта за уровень');
@@ -177,10 +196,24 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
   }
   return (
     <>
+      {selectable.length > 1 && (
+        <select
+          aria-label="Уровень для распределения"
+          value={level}
+          onChange={(e) => selectLevel(Number(e.target.value))}
+        >
+          {selectable.map((n) => (
+            <option key={n} value={n}>
+              {n === actual ? 'Текущий уровень ' : 'Уровень '}
+              {n} · осталось {remaining(hero, n)} из 2
+            </option>
+          ))}
+        </select>
+      )}
       <strong>
         Уровень {level} · Ранг {rank} · Очки {left} / {level === 1 ? 0 : 2}
       </strong>
-      {last && <Changes id={'advance/' + (log.length - 1)} />}
+      {last?.level === level && <Changes id={'advance/' + (log.length - 1)} />}
       {level === 1 ? (
         <small>
           На новом уровне вы получите два выбора, карту домена и при смене ранга
@@ -334,7 +367,12 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
           )}
         </>
       )}
-      {level < 10 && (
+      {level !== actual && (
+        <button onClick={() => selectLevel(actual)}>
+          К текущему уровню · {actual}
+        </button>
+      )}
+      {level === actual && level < 10 && (
         <button
           onClick={() => {
             if (
@@ -349,36 +387,48 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
       )}
       {last && (
         <>
-          <button
-            onClick={() => {
-              if (!confirm('Отменить «' + last.name + '»?')) return;
-              const ids = last.ids ?? [];
-              update({
-                startLevel: log.length === 1 ? undefined : hero.startLevel,
-                advances: log.slice(0, -1),
-                values: {
-                  ...hero.values,
-                  Уровень: String(
-                    last.name === 'Новый уровень' ? last.level - 1 : level,
-                  ),
-                },
-                cards: hero.cards.filter((x) => !ids.includes(x)),
-                vault: hero.vault.filter((x) => !ids.includes(x)),
-              });
-              reset();
-              pick(0);
-            }}
-          >
+          <button onClick={() => undo(log.length - 1)}>
             Отменить · {last.name}
           </button>
           <details className="reserve">
             <summary>История · {log.length}</summary>
-            {[...log].reverse().map((x, i) => (
-              <p key={i}>
-                {x.level} · {x.name} {x.choices.join(', ')}{' '}
-                {x.effects.map((e) => e.target + ' ' + e.amount).join(', ')}
-              </p>
-            ))}
+            {log
+              .map((x, i) => (
+                <div className="history-entry" key={i}>
+                  <div>
+                    <strong>
+                      Ур. {x.level} · {x.name}
+                    </strong>
+                    {x.choices.length > 0 && (
+                      <small>{x.choices.join(' · ')}</small>
+                    )}
+                    {x.effects.length > 0 && (
+                      <small>
+                        {x.effects
+                          .map(
+                            (e) =>
+                              e.target +
+                              ' ' +
+                              (e.amount > 0 ? '+' : '') +
+                              e.amount +
+                              (e.scale ? ' × ' + e.scale : ''),
+                          )
+                          .join(' · ')}
+                      </small>
+                    )}
+                    {x.name === 'Новый уровень' && (
+                      <small>Откат до ур. {x.level - 1}</small>
+                    )}
+                  </div>
+                  <button
+                    aria-label={'Отменить ' + x.name + ' · ур. ' + x.level}
+                    onClick={() => undo(i)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))
+              .reverse()}
           </details>
         </>
       )}

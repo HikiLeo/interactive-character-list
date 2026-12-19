@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { traits, resources, combat, type Hero } from './model.ts';
 import type { Card } from './catalog';
 import type { Item } from './gear';
+import { presets } from './presets.ts';
 export const rankOf = (level: number) =>
   level >= 8 ? 4 : level >= 5 ? 3 : level >= 2 ? 2 : 1;
 
@@ -60,8 +61,8 @@ export const plus = (target: string, amount = 1, scale = '') => ({
   scale,
 });
 export function defaults(id: string, item?: Item): Rule {
-  if (id === 'domain-card/body-basher')
-    return { tags: ['Атака'], effects: [plus('Урон вплотную', 1, 'Сила')] };
+  const key = item ? 'gear/' + item.id : id;
+  if (!item?.custom && Object.hasOwn(presets, key)) return presets[key];
   const effects: Rule['effects'] = [];
   if (item && !item.custom) {
     for (const m of item.feature.matchAll(
