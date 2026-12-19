@@ -61,9 +61,12 @@ export function Effects({
   update,
   id,
   item,
-}: Editor & { id: string; item?: Item }) {
+  card,
+}: Editor & { id: string; item?: Item; card?: import('./catalog').Card }) {
   const [text, set] = useState('');
-  const data = hero.rules?.[id] ?? defaults(id, item);
+  const [counterName, nameCounter] = useState('');
+  const [counterMax, maxCounter] = useState('1');
+  const data = hero.rules?.[id] ?? defaults(id, item, card);
   function save(patch: Partial<Rule>) {
     update({ rules: { ...hero.rules, [id]: { ...data, ...patch } } });
   }
@@ -123,6 +126,48 @@ export function Effects({
           </div>
         ))}
         <EffectInput add={(e) => save({ effects: [...data.effects, e] })} />
+        {data.counter ? (
+          <button onClick={() => save({ counter: undefined })}>
+            Удалить счётчик · {data.counter.label}
+          </button>
+        ) : (
+          <>
+            <div className="row">
+              <input
+                placeholder="Название счётчика"
+                value={counterName}
+                onChange={(e) => nameCounter(e.target.value)}
+              />
+              <input
+                type="number"
+                aria-label="Максимум счётчика"
+                min="1"
+                max="999"
+                value={counterMax}
+                onChange={(e) => maxCounter(e.target.value)}
+              />
+            </div>
+            <button
+              disabled={
+                !counterName.trim() ||
+                !Number.isInteger(+counterMax) ||
+                +counterMax < 1 ||
+                +counterMax > 999
+              }
+              onClick={() =>
+                save({
+                  counter: {
+                    label: counterName.trim(),
+                    max: +counterMax,
+                    value: 0,
+                  },
+                })
+              }
+            >
+              Добавить счётчик
+            </button>
+          </>
+        )}
         <div className="row">
           <input
             placeholder="Свой тег"
@@ -151,10 +196,12 @@ export function Actions({
   active,
   result,
   roll,
+  count,
 }: {
   active: Source[];
   result: ReturnType<typeof calculate>;
   roll: (trait: string) => void;
+  count: (source: Source, value: number) => void;
 }) {
   const [tag, pick] = useState('Атака');
   const [selected, select] = useState('');
@@ -249,6 +296,27 @@ export function Actions({
         <details className="reserve" key={s.id}>
           <summary>{s.title}</summary>
           <article>{s.body || 'Нет описания'}</article>
+          {s.counter && (
+            <div className="row">
+              <button
+                aria-label="Уменьшить"
+                disabled={s.counter.value <= 0}
+                onClick={() => count(s, s.counter!.value - 1)}
+              >
+                −
+              </button>
+              <span>
+                {s.counter.label} {s.counter.value}/{s.counter.max}
+              </span>
+              <button
+                aria-label="Увеличить"
+                disabled={s.counter.value >= s.counter.max}
+                onClick={() => count(s, s.counter!.value + 1)}
+              >
+                +
+              </button>
+            </div>
+          )}
         </details>
       ))}
     </>

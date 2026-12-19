@@ -113,7 +113,7 @@ export function Cards({
           )}
         </div>
         <button onClick={() => edit(selected)}>Редактировать</button>
-        <Effects key={id} hero={hero} update={update} id={id} />
+        <Effects key={id} hero={hero} update={update} id={id} card={selected} />
         <article>
           <h2>{title}</h2>
           <small>

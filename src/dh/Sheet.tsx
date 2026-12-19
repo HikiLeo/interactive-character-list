@@ -1,4 +1,5 @@
 import { Progress } from './Progress';
+import { Creation } from './Creation';
 import { Actions } from './Effects';
 import { calculate, sources, migrate, rankOf } from './rules';
 import { Totals, StatField } from './Totals';
@@ -294,9 +295,11 @@ function Roller({
 function Roster({
   choose,
   current,
+  create,
 }: {
   choose: (h: Hero) => void;
   current: string;
+  create: () => void;
 }) {
   const [all, set] = useState<Hero[]>([]);
   useEffect(() => {
@@ -304,7 +307,7 @@ function Roster({
   }, []);
   return (
     <>
-      <button className="gold" onClick={() => choose(fresh())}>
+      <button className="gold" onClick={create}>
         <Plus />
         Новый персонаж
       </button>
@@ -330,7 +333,12 @@ const tabs = {
   Заметки: NotebookPen,
   Бросок: Dices,
 };
-type Panel = keyof typeof tabs | keyof typeof sections | 'Персонажи';
+type Panel =
+  | keyof typeof tabs
+  | keyof typeof sections
+  | 'Персонажи'
+  | 'Новый персонаж'
+  | 'Создание персонажа';
 export default function Sheet() {
   const catalog = useCatalog();
   const [version, reload] = useState(0);
@@ -421,12 +429,52 @@ export default function Sheet() {
             </div>
             <div className="content">
               <Totals.Provider value={result}>
-                {panel === 'Прокачка' ? (
+                {panel === 'Новый персонаж' ? (
+                  <>
+                    <button
+                      className="gold"
+                      onClick={() => open('Создание персонажа')}
+                    >
+                      Создать пошагово
+                    </button>
+                    <button
+                      onClick={() => {
+                        commit(fresh());
+                        open('Персонаж');
+                      }}
+                    >
+                      Заполнить самостоятельно
+                    </button>
+                  </>
+                ) : panel === 'Создание персонажа' ? (
+                  <Creation
+                    cards={cards}
+                    items={equipment.items}
+                    finish={(h) => {
+                      commit(h);
+                      open(undefined);
+                    }}
+                    cancel={() => open('Новый персонаж')}
+                  />
+                ) : panel === 'Прокачка' ? (
                   <Progress {...editor} cards={cards} />
                 ) : panel === 'Действия' ? (
                   <Actions
                     active={active}
                     result={result}
+                    count={(s, value) => {
+                      if (s.counter)
+                        editor.update({
+                          rules: {
+                            ...hero.rules,
+                            [s.id]: {
+                              tags: s.tags,
+                              effects: s.effects,
+                              counter: { ...s.counter, value },
+                            },
+                          },
+                        });
+                    }}
                     roll={(t) => {
                       aim(true);
                       pick(t);
@@ -446,6 +494,7 @@ export default function Sheet() {
                       }}
                     />
                     <Roster
+                      create={() => open('Новый персонаж')}
                       current={hero.id}
                       choose={(h) => {
                         commit(migrate(h));

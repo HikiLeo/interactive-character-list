@@ -70,6 +70,8 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
   ];
   const secondClass = cards.find((c) => c.id === a && c.kind === 'class');
   const multi = log.find((x) => x.name === boosts[8]);
+  const primary=cards.find(c=>c.kind==='class'&&c.title===hero.values.Класс)??cards.find(c=>c.kind==='class'&&hero.cards.includes(c.id)&&!multi?.ids?.includes(c.id))
+  const access=[...(primary?.domain.split(' · ')??[]),...(multi&&multi.level<=level?[multi.choices.at(-1)??'']:[])]
   const pair = index === 0 || index === 3;
   const list =
     index === 0
@@ -82,6 +84,7 @@ export function Progress({ hero, update, cards }: Editor & { cards: Card[] }) {
       !hero.cards.includes(c.id) &&
       (index === 4 || free
         ? c.kind === 'domain-card' &&
+          (!access.length||access.includes(c.domain))&&
           (!domain || domain === c.domain) &&
           Number(c.level) <=
             Math.min(level, (free ? rank : options[index]) * 3 - 2)

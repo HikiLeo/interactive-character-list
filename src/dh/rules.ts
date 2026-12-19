@@ -14,6 +14,13 @@ const effect = z.object({
 export const config = z.object({
   tags: z.array(z.string()),
   effects: z.array(effect),
+  counter: z
+    .object({
+      label: z.string(),
+      max: z.number().int().min(1).max(999),
+      value: z.number().int().min(0),
+    })
+    .optional(),
 });
 export const advancement = z.object({
   level: z.number().int().min(2).max(10),
@@ -60,7 +67,7 @@ export const plus = (target: string, amount = 1, scale = '') => ({
   amount,
   scale,
 });
-export function defaults(id: string, item?: Item): Rule {
+export function defaults(id: string, item?: Item, card?: Card): Rule {
   const key = item ? 'gear/' + item.id : id;
   if (!item?.custom && Object.hasOwn(presets, key)) return presets[key];
   const effects: Rule['effects'] = [];
@@ -80,6 +87,15 @@ export function defaults(id: string, item?: Item): Rule {
       );
     }
   }
+  const description = (card?.body ?? item?.feature ?? '').toLowerCase();
+  const detected = [
+    [/атак|урон|оружи/, 'Атака'],
+    [/уклон|брон|порог|входящ/, 'Защита'],
+    [/реакци|когда вас|когда вы становитесь целью/, 'Реакция'],
+    [/влияни|убежд|разговор|социальн/, 'Социалка'],
+    [/союзник|исцел|очистить|лечение/, 'Поддержка'],
+    [/поиск|замети|исслед|скрыт|путешеств/, 'Исследование'],
+  ] as const;
   return {
     tags: item
       ? [
@@ -88,15 +104,65 @@ export function defaults(id: string, item?: Item): Rule {
             ? ['Защита']
             : []),
         ]
-      : [],
+        : [
+          ...new Set(
+            detected
+              .filter(([pattern]) => pattern.test(description))
+              .map<string>(([, tag]) => tag)
+              .concat(
+                card && card.kind !== 'domain-card'
+                  ? [
+                      card.kind === 'ancestry' || card.kind === 'community'
+                        ? 'Происхождение'
+                        : 'Класс',
+                    ]
+                  : [],
+              ),
+          ),
+        ],
     effects,
   };
 }
 export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
   const rules = hero.rules ?? {};
+  const fighter = cards.find(
+    (c) =>
+      c.id === 'class/playtest-fighter' &&
+      (hero.values.Класс === c.title ||
+        (hero.cards.includes(c.id) && !hero.vault.includes(c.id))),
+  );
+  const unarmed = fighter && !gear.some((x) => x.active && x.slot !== 'armor');
+  const fighterWeapon: Item = {
+    id: 'fighter-strike',
+    slot: 'main',
+    title: 'Удар бойца',
+    tier: '',
+    damage: 'd8 + d6',
+    type: 'Физический',
+    trait: hero.values['Характеристика удара бойца'] || 'Сила',
+    range: 'Вплотную',
+    grip: '',
+    major: '',
+    severe: '',
+    score: '',
+    feature: 'Доступен без экипированного оружия',
+    active: true,
+  };
   const levels =
     hero.advances?.filter((x) => x.name === 'Новый уровень').length ?? 0;
   return [
+    ...(unarmed
+      ? [
+          {
+            id: 'gear/fighter-strike',
+            title: fighterWeapon.title,
+            body: fighterWeapon.feature,
+            weapon: fighterWeapon,
+            tags: ['Атака', 'Рукопашный бой'],
+            effects: [plus('Уклонение')],
+          },
+        ]
+      : []),
     ...(levels && !gear.some((x) => x.slot === 'armor' && x.active)
       ? [
           {
@@ -114,7 +180,7 @@ export function sources(hero: Hero, cards: Card[], gear: Item[]): Source[] {
         id: c.id,
         title: c.title,
         body: c.body,
-        ...(rules[c.id] ?? defaults(c.id)),
+        ...(rules[c.id] ?? defaults(c.id, undefined, c)),
       })),
     ...gear
       .filter((x) => x.active)

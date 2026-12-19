@@ -13,7 +13,13 @@ export function Damage({
   combo: number;
 }) {
   const [result, show] = useState('');
-  const parsed = /^d(4|6|8|10|12|20)(?:\s*\+\s*(\d+))?$/i.exec(formula);
+  const parsed =
+    /^(d(?:4|6|8|10|12|20)(?:\s*\+\s*d(?:4|6|8|10|12|20))*)(?:\s*\+\s*(\d+))?$/i.exec(
+      formula,
+    );
+  const sides = parsed
+    ? [...parsed[1].matchAll(/d(\d+)/gi)].map((m) => Number(m[1]))
+    : [];
   function report(dice: number[], extra: number) {
     show(
       dice.join(' + ') +
@@ -30,12 +36,14 @@ export function Damage({
           <button
             onClick={() =>
               report(
-                Array.from({ length: mastery }, () => die(+parsed[1])),
+                sides.flatMap((side) =>
+                  Array.from({ length: mastery }, () => die(side)),
+                ),
                 bonus + Number(parsed[2] || 0),
               )
             }
           >
-            Урон · {mastery}d{parsed[1]}
+            Урон · {sides.map((side) => mastery + 'd' + side).join(' + ')}
           </button>
         )}
         {combo > 0 && (
